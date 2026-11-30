@@ -1,28 +1,32 @@
-import { Routes, Route } from 'react-router-dom';
-import Navbar from './components/Navbar';
-import Home from './pages/Home';
-import Watchlist from './pages/Watchlist';
-import AppCollection from './pages/AppCollection';
-import './App.css';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { PlayerProvider } from './context/PlayerContext';
+import StageShell from './components/StageShell';
+import MiniPlayer from './components/MiniPlayer';
+import AppsPage from './pages/AppsPage';
+import WatchlistPage from './pages/WatchlistPage';
+import PlaylistPage from './pages/PlaylistPage';
 
-function App() {
+function AppRoutes() {
   return (
-    <div className="app-wrapper">
-      <div className="app-container">
-        <Navbar />
-        <main className="main-content">
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/watchlist" element={<Watchlist />} />
-            <Route path="/apps" element={<AppCollection />} />
-          </Routes>
-        </main>
-        <footer className="footer">
-          <p>&copy; {new Date().getFullYear()} My Portfolio. All rights reserved.</p>
-        </footer>
-      </div>
-    </div>
+    <StageShell>
+      <Routes>
+        <Route path="/" element={<div />} />
+        <Route path="/apps" element={<AppsPage />} />
+        <Route path="/watchlist" element={<WatchlistPage />} />
+        <Route path="/playlist" element={<PlaylistPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </StageShell>
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <HashRouter>
+      <PlayerProvider>
+        <AppRoutes />
+        <MiniPlayer />
+      </PlayerProvider>
+    </HashRouter>
+  );
+}
