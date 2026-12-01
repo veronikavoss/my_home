@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Play,
   Square,
+  SkipBack,
+  SkipForward,
   Plus,
   Trash2,
   ArrowUp,
@@ -13,12 +15,10 @@ import {
   Upload,
   RotateCcw,
   Disc3,
-  Tv,
   Check,
   Lock,
   Unlock,
-  Database,
-  HardDrive,
+  X,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { fetchYouTubeMeta, parseMediaUrl } from '../utils/youtube';
@@ -28,14 +28,14 @@ export default function PlaylistPage() {
     tracks,
     currentTrack,
     isPlaying,
-    isVideoExpanded,
     storageMode,
     isAdminUnlocked,
-    setIsVideoExpanded,
     unlockAdmin,
     lockAdmin,
     playTrack,
     stopPlayback,
+    playNext,
+    playPrev,
     addTrack,
     removeTrack,
     moveTrack,
@@ -52,6 +52,8 @@ export default function PlaylistPage() {
   const [submitting, setSubmitting] = useState(false);
   const [formMsg, setFormMsg] = useState(null);
 
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
   const [pwInput, setPwInput] = useState('');
   const [authMsg, setAuthMsg] = useState(null);
   const [verifyingAuth, setVerifyingAuth] = useState(false);
@@ -61,6 +63,21 @@ export default function PlaylistPage() {
   const [copied, setCopied] = useState(false);
 
   const canEdit = storageMode === 'local' || isAdminUnlocked;
+  const isCurrentYouTube =
+    currentTrack && (currentTrack.type === 'youtube' || currentTrack.type === 'youtube-playlist');
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === 'Escape') {
+        setShowAuthModal(false);
+        setShowAddModal(false);
+      }
+    }
+    if (showAuthModal || showAddModal) {
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }
+  }, [showAuthModal, showAddModal]);
 
   async function handleUnlockSubmit(e) {
     e.preventDefault();
@@ -74,6 +91,7 @@ export default function PlaylistPage() {
     }
     setPwInput('');
     setAuthMsg(null);
+    setShowAuthModal(false);
   }
 
   async function handleFetchMeta(targetUrl = urlInput) {
@@ -173,7 +191,7 @@ export default function PlaylistPage() {
   }
 
   return (
-    <div className="scene-enter" style={{ maxWidth: '1040px', margin: '0 auto' }}>
+    <div className="scene-enter" style={{ maxWidth: '1080px', margin: '0 auto' }}>
       {/* Scene Header */}
       <div
         style={{
@@ -181,8 +199,8 @@ export default function PlaylistPage() {
           flexWrap: 'wrap',
           alignItems: 'flex-end',
           justifyContent: 'space-between',
-          gap: '12px',
-          marginBottom: '24px',
+          gap: '14px',
+          marginBottom: '26px',
         }}
       >
         <div>
@@ -211,573 +229,360 @@ export default function PlaylistPage() {
             Slow Club Jukebox
           </h1>
           <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-muted)' }}>
-            유튜브 링크나 외부 음악 링크를 큐레이션하는 공간입니다. 재생한 음악은 다른 메뉴로 이동해도 계속 흐릅니다.
+            유튜브 영상과 음악을 감상하는 공간입니다. 재생한 음악은 다른 메뉴로 이동해도 계속 흐릅니다.
           </p>
         </div>
 
-        {/* Live Storage Status Pill */}
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '6px 12px',
-            borderRadius: '999px',
-            fontSize: '11.5px',
-            border:
-              storageMode === 'd1'
-                ? '1px solid rgba(124, 196, 255, 0.45)'
-                : '1px solid rgba(124, 168, 255, 0.22)',
-            background:
-              storageMode === 'd1' ? 'rgba(20, 62, 168, 0.34)' : 'rgba(7, 14, 38, 0.72)',
-            color: '#dce9ff',
-          }}
-        >
-          {storageMode === 'd1' ? <Database size={13} /> : <HardDrive size={13} />}
-          <span>
-            {storageMode === 'd1'
-              ? 'Cloudflare D1 연동'
-              : storageMode === 'loading'
-              ? '불러오는 중...'
-              : '로컬 저장 모드'}
-          </span>
-        </div>
-      </div>
-
-      {/* Now Playing Stage Card */}
-      {currentTrack && (
-        <section
-          className="noir-card"
-          style={{
-            borderRadius: '16px',
-            padding: '20px',
-            marginBottom: '22px',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '18px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0, flex: '1 1 280px' }}>
-            <div
-              style={{
-                width: '74px',
-                height: '74px',
-                borderRadius: '12px',
-                overflow: 'hidden',
-                flexShrink: 0,
-                border: '1px solid rgba(130, 178, 255, 0.32)',
-                background: '#081236',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {currentTrack.thumbnail ? (
-                <img
-                  src={currentTrack.thumbnail}
-                  alt={currentTrack.title}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              ) : (
-                <Disc3 size={28} color="#8ab5ff" />
-              )}
-            </div>
-
-            <div style={{ minWidth: 0 }}>
-              <div
-                className="font-serif-display"
-                style={{
-                  fontSize: '11px',
-                  letterSpacing: '0.22em',
-                  textTransform: 'uppercase',
-                  color: isPlaying ? '#96beff' : 'var(--text-muted)',
-                  marginBottom: '4px',
-                }}
-              >
-                {isPlaying ? 'Now Playing on Stage' : 'Selected Track'}
-              </div>
-              <h2
-                style={{
-                  margin: '0 0 3px',
-                  fontSize: '1.15rem',
-                  fontWeight: 500,
-                  color: '#f4f8ff',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {currentTrack.title}
-              </h2>
-              <div style={{ fontSize: '12.5px', color: 'rgba(186, 208, 255, 0.72)' }}>
-                {currentTrack.artist}
-              </div>
-              {currentTrack.note && (
-                <p style={{ margin: '5px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
-                  {currentTrack.note}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        {/* Interactive Admin Lock / Add Controls */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {!canEdit ? (
             <button
               type="button"
-              onClick={() => (isPlaying ? stopPlayback() : playTrack(currentTrack.id))}
+              onClick={() => {
+                setAuthMsg(null);
+                setShowAuthModal(true);
+              }}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '7px',
-                padding: '9px 18px',
+                padding: '7px 15px',
                 borderRadius: '999px',
-                border: '1px solid rgba(145, 190, 255, 0.55)',
-                background: 'rgba(30, 74, 214, 0.45)',
-                color: '#ffffff',
-                fontSize: '13px',
+                fontSize: '12px',
+                border: '1px solid rgba(132, 180, 255, 0.36)',
+                background: 'rgba(12, 26, 74, 0.65)',
+                color: '#e6efff',
                 cursor: 'pointer',
+                transition: 'all 0.25s ease',
               }}
             >
-              {isPlaying ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
-              <span>{isPlaying ? '정지' : '재생하기'}</span>
+              <Lock size={13} />
+              <span>관리자 잠금 해제</span>
             </button>
-
-            {currentTrack.type !== 'external' && (
+          ) : (
+            <>
               <button
                 type="button"
-                onClick={() => setIsVideoExpanded((v) => !v)}
+                onClick={() => {
+                  setFormMsg(null);
+                  setShowAddModal(true);
+                }}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  padding: '9px 14px',
+                  padding: '7px 15px',
                   borderRadius: '999px',
-                  border: '1px solid rgba(124, 168, 255, 0.28)',
-                  background: 'rgba(7, 14, 38, 0.72)',
-                  color: '#dce9ff',
                   fontSize: '12px',
+                  fontWeight: 500,
+                  border: '1px solid rgba(145, 190, 255, 0.55)',
+                  background: 'rgba(30, 74, 214, 0.42)',
+                  color: '#ffffff',
                   cursor: 'pointer',
                 }}
               >
-                <Tv size={14} />
-                <span>{isVideoExpanded ? '영상 접기' : '영상 보기'}</span>
+                <Plus size={14} />
+                <span>링크 추가</span>
               </button>
-            )}
-          </div>
-        </section>
-      )}
 
-      {/* Two-Column Layout: Admin/Add Panel + Tracklist */}
+              {storageMode === 'd1' && (
+                <button
+                  type="button"
+                  onClick={lockAdmin}
+                  title="편집 모드 잠그기"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '7px 13px',
+                    borderRadius: '999px',
+                    fontSize: '12px',
+                    border: '1px solid rgba(124, 168, 255, 0.28)',
+                    background: 'rgba(7, 14, 38, 0.72)',
+                    color: '#cfe0ff',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Unlock size={13} />
+                  <span>잠그기</span>
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Main 2-Column Layout: Left 16:9 Stage Video Player Viewer + Right Tracklist */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))',
-          gap: '20px',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
+          gap: '22px',
           alignItems: 'start',
         }}
       >
-        {/* Left Panel: Admin Lock OR Add Track Form */}
-        <section className="noir-card" style={{ borderRadius: '14px', padding: '20px' }}>
-          {!canEdit ? (
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                <Lock size={16} color="#9bc2ff" />
-                <h3
-                  className="font-serif-display"
-                  style={{ margin: 0, fontSize: '1.2rem', fontWeight: 600, color: '#f2f6ff' }}
-                >
-                  관리자 잠금 해제
-                </h3>
-              </div>
-              <p style={{ margin: '0 0 14px', fontSize: '12.5px', lineHeight: 1.6, color: 'var(--text-muted)' }}>
-                일반 방문자도 오른쪽 플레이리스트를 자유롭게 감상할 수 있습니다. 링크를 추가하거나 삭제·정렬하려면 관리자 비밀번호를 입력해 주세요.
-              </p>
+        {/* Left: 16:9 Stage Video Player Viewer */}
+        <section
+          className="noir-card"
+          style={{
+            borderRadius: '16px',
+            overflow: 'hidden',
+            position: 'sticky',
+            top: '90px',
+          }}
+        >
+          {/* 16:9 Cinema Screen */}
+          <div
+            style={{
+              position: 'relative',
+              width: '100%',
+              aspectRatio: '16 / 9',
+              background: '#020512',
+              borderBottom: '1px solid rgba(124, 168, 255, 0.16)',
+              overflow: 'hidden',
+            }}
+          >
+            {currentTrack && isPlaying && isCurrentYouTube && currentTrack.embedUrl ? (
+              <iframe
+                key={currentTrack.id}
+                src={currentTrack.embedUrl}
+                title={currentTrack.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  border: 0,
+                  display: 'block',
+                }}
+              />
+            ) : (
+              <div
+                onClick={() => currentTrack && playTrack(currentTrack.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && currentTrack) {
+                    e.preventDefault();
+                    playTrack(currentTrack.id);
+                  }
+                }}
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  height: '100%',
+                  cursor: currentTrack ? 'pointer' : 'default',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background:
+                    'radial-gradient(circle at 50% 40%, rgba(24, 65, 194, 0.35), rgba(2, 5, 18, 0.96) 76%)',
+                }}
+              >
+                {currentTrack?.thumbnail ? (
+                  <img
+                    src={currentTrack.thumbnail}
+                    alt={currentTrack.title}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      opacity: 0.68,
+                      filter: 'contrast(1.06) saturate(0.95)',
+                    }}
+                  />
+                ) : (
+                  <Disc3 size={52} color="rgba(140, 182, 255, 0.42)" />
+                )}
 
-              <form onSubmit={handleUnlockSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <input
-                  type="password"
-                  required
-                  value={pwInput}
-                  onChange={(e) => setPwInput(e.target.value)}
-                  placeholder="ADMIN_PASSWORD 입력"
+                <div
                   style={{
-                    width: '100%',
-                    padding: '9px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid rgba(124, 168, 255, 0.28)',
-                    background: 'rgba(3, 7, 22, 0.85)',
-                    color: '#eef4ff',
-                    fontSize: '13px',
+                    position: 'absolute',
+                    inset: 0,
+                    background:
+                      'linear-gradient(180deg, rgba(2, 5, 18, 0.18) 0%, rgba(2, 5, 18, 0.62) 100%)',
                   }}
                 />
 
-                {authMsg && (
+                {currentTrack && (
                   <div
                     style={{
-                      padding: '8px 10px',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                      background: 'rgba(180, 45, 70, 0.2)',
-                      border: '1px solid rgba(255, 120, 140, 0.35)',
-                      color: '#ffc4cf',
-                    }}
-                  >
-                    {authMsg.text}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={verifyingAuth}
-                  style={{
-                    padding: '9px 14px',
-                    borderRadius: '9px',
-                    border: '1px solid rgba(145, 190, 255, 0.5)',
-                    background: 'rgba(30, 74, 214, 0.42)',
-                    color: '#ffffff',
-                    fontSize: '13px',
-                    fontWeight: 500,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <Unlock size={14} />
-                  <span>{verifyingAuth ? '확인 중...' : '편집 모드 열기'}</span>
-                </button>
-              </form>
-            </div>
-          ) : (
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-                <h3
-                  className="font-serif-display"
-                  style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600, color: '#f2f6ff' }}
-                >
-                  + 링크 추가하기
-                </h3>
-
-                {storageMode === 'd1' ? (
-                  <button
-                    type="button"
-                    onClick={lockAdmin}
-                    title="편집 모드 잠그기"
-                    style={{
-                      padding: '4px 9px',
-                      borderRadius: '999px',
-                      border: '1px solid rgba(124, 168, 255, 0.28)',
-                      background: 'rgba(7, 14, 38, 0.72)',
-                      color: '#cfe0ff',
-                      fontSize: '11px',
-                      display: 'inline-flex',
+                      position: 'relative',
+                      zIndex: 2,
+                      width: '62px',
+                      height: '62px',
+                      borderRadius: '50%',
+                      border: '1px solid rgba(190, 218, 255, 0.65)',
+                      background: 'rgba(10, 24, 72, 0.72)',
+                      backdropFilter: 'blur(6px)',
+                      boxShadow: '0 8px 30px rgba(0, 0, 0, 0.6), 0 0 28px rgba(72, 130, 255, 0.38)',
+                      display: 'flex',
                       alignItems: 'center',
-                      gap: '4px',
-                      cursor: 'pointer',
+                      justifyContent: 'center',
+                      color: '#ffffff',
                     }}
                   >
-                    <Lock size={11} />
-                    <span>잠그기</span>
-                  </button>
-                ) : (
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>YouTube / URL</span>
+                    {isCurrentYouTube ? (
+                      <Play size={24} fill="currentColor" style={{ marginLeft: '3px' }} />
+                    ) : (
+                      <ExternalLink size={22} />
+                    )}
+                  </div>
                 )}
               </div>
+            )}
+          </div>
 
-              <form onSubmit={handleAddSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-muted)', marginBottom: '5px' }}>
-                    유튜브 또는 음악 링크 *
-                  </label>
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    <input
-                      type="text"
-                      required
-                      value={urlInput}
-                      onChange={(e) => setUrlInput(e.target.value)}
-                      onPaste={handleUrlPaste}
-                      placeholder="https://www.youtube.com/watch?v=..."
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        padding: '8px 11px',
-                        borderRadius: '8px',
-                        border: '1px solid rgba(124, 168, 255, 0.25)',
-                        background: 'rgba(3, 7, 22, 0.85)',
-                        color: '#eef4ff',
-                        fontSize: '12.5px',
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleFetchMeta()}
-                      disabled={fetchingMeta || !urlInput.trim()}
-                      title="유튜브에서 제목/채널 자동 가져오기"
-                      style={{
-                        padding: '8px 11px',
-                        borderRadius: '8px',
-                        border: '1px solid rgba(124, 168, 255, 0.28)',
-                        background: 'rgba(18, 42, 118, 0.45)',
-                        color: '#dce9ff',
-                        fontSize: '11.5px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Sparkles size={13} />
-                      <span>{fetchingMeta ? '조회중' : '자동입력'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-muted)', marginBottom: '5px' }}>
-                    곡 제목 (비워두면 자동 또는 기본명)
-                  </label>
-                  <input
-                    type="text"
-                    value={titleInput}
-                    onChange={(e) => setTitleInput(e.target.value)}
-                    placeholder="예: Mysteries of Love"
-                    style={{
-                      width: '100%',
-                      padding: '8px 11px',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(124, 168, 255, 0.22)',
-                      background: 'rgba(3, 7, 22, 0.85)',
-                      color: '#eef4ff',
-                      fontSize: '12.5px',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-muted)', marginBottom: '5px' }}>
-                    아티스트 / 채널명
-                  </label>
-                  <input
-                    type="text"
-                    value={artistInput}
-                    onChange={(e) => setArtistInput(e.target.value)}
-                    placeholder="예: Julee Cruise"
-                    style={{
-                      width: '100%',
-                      padding: '8px 11px',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(124, 168, 255, 0.22)',
-                      background: 'rgba(3, 7, 22, 0.85)',
-                      color: '#eef4ff',
-                      fontSize: '12.5px',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-muted)', marginBottom: '5px' }}>
-                    한 줄 메모 (선택)
-                  </label>
-                  <input
-                    type="text"
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                    placeholder="이 곡을 고른 이유나 어울리는 분위기"
-                    style={{
-                      width: '100%',
-                      padding: '8px 11px',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(124, 168, 255, 0.22)',
-                      background: 'rgba(3, 7, 22, 0.85)',
-                      color: '#eef4ff',
-                      fontSize: '12.5px',
-                    }}
-                  />
-                </div>
-
-                {formMsg && (
-                  <div
-                    style={{
-                      padding: '8px 10px',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                      background:
-                        formMsg.type === 'error'
-                          ? 'rgba(180, 45, 70, 0.2)'
-                          : 'rgba(30, 74, 214, 0.22)',
-                      border:
-                        formMsg.type === 'error'
-                          ? '1px solid rgba(255, 120, 140, 0.35)'
-                          : '1px solid rgba(124, 168, 255, 0.3)',
-                      color: formMsg.type === 'error' ? '#ffc4cf' : '#dce9ff',
-                    }}
-                  >
-                    {formMsg.text}
-                  </div>
+          {/* Player Info & Transport Bar */}
+          {currentTrack && (
+            <div style={{ padding: '18px 20px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                {isPlaying && (
+                  <span style={{ display: 'inline-flex', alignItems: 'flex-end', gap: '2px', height: '12px' }}>
+                    <span className="eq-bar" />
+                    <span className="eq-bar" />
+                    <span className="eq-bar" />
+                  </span>
                 )}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
+                <span
+                  className="font-serif-display"
                   style={{
-                    marginTop: '4px',
-                    padding: '10px 16px',
-                    borderRadius: '10px',
-                    border: '1px solid rgba(145, 190, 255, 0.5)',
-                    background: 'rgba(30, 74, 214, 0.42)',
-                    color: '#ffffff',
-                    fontSize: '13px',
-                    fontWeight: 500,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    cursor: 'pointer',
+                    fontSize: '11px',
+                    letterSpacing: '0.24em',
+                    textTransform: 'uppercase',
+                    color: isPlaying ? '#96beff' : 'var(--text-muted)',
                   }}
                 >
-                  <Plus size={15} />
-                  <span>{submitting ? '저장 중...' : '플레이리스트에 추가'}</span>
-                </button>
-              </form>
+                  {isPlaying ? 'Now Playing on Stage' : 'Ready on Stage'}
+                </span>
+              </div>
 
-              {/* Backup & Sync Toolbar */}
-              <div
+              <h2
                 style={{
-                  marginTop: '18px',
-                  paddingTop: '14px',
-                  borderTop: '1px solid rgba(124, 168, 255, 0.14)',
+                  margin: '0 0 4px',
+                  fontSize: '1.2rem',
+                  fontWeight: 500,
+                  color: '#f4f8ff',
+                  lineHeight: 1.35,
                 }}
               >
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                  목록 백업 및 JSON 일괄 관리
+                {currentTrack.title}
+              </h2>
+              <div style={{ fontSize: '13px', color: 'rgba(186, 208, 255, 0.76)' }}>
+                {currentTrack.artist}
+              </div>
+
+              {currentTrack.note && (
+                <p
+                  style={{
+                    margin: '10px 0 0',
+                    paddingTop: '10px',
+                    borderTop: '1px solid rgba(124, 168, 255, 0.12)',
+                    fontSize: '12.5px',
+                    lineHeight: 1.55,
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  {currentTrack.note}
+                </p>
+              )}
+
+              {/* Controls */}
+              <div
+                style={{
+                  marginTop: '16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={playPrev}
+                    title="이전 곡"
+                    style={{
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '50%',
+                      border: '1px solid rgba(124, 168, 255, 0.24)',
+                      background: 'rgba(7, 14, 38, 0.72)',
+                      color: '#dce9ff',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <SkipBack size={15} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => (isPlaying ? stopPlayback() : playTrack(currentTrack.id))}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '7px',
+                      padding: '8px 18px',
+                      borderRadius: '999px',
+                      border: '1px solid rgba(145, 190, 255, 0.55)',
+                      background: 'rgba(30, 74, 214, 0.45)',
+                      color: '#ffffff',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {isPlaying ? <Square size={12} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+                    <span>{isPlaying ? '정지' : isCurrentYouTube ? '영상 재생' : '링크 열기'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={playNext}
+                    title="다음 곡"
+                    style={{
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '50%',
+                      border: '1px solid rgba(124, 168, 255, 0.24)',
+                      background: 'rgba(7, 14, 38, 0.72)',
+                      color: '#dce9ff',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <SkipForward size={15} />
+                  </button>
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={handleCopyJson}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: '7px',
-                      border: '1px solid rgba(124, 168, 255, 0.22)',
-                      background: 'rgba(6, 12, 34, 0.72)',
-                      color: '#dce9ff',
-                      fontSize: '11.5px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {copied ? <Check size={12} /> : <Copy size={12} />}
-                    <span>{copied ? '복사됨' : 'JSON 복사'}</span>
-                  </button>
 
-                  <button
-                    type="button"
-                    onClick={handleDownloadJson}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: '7px',
-                      border: '1px solid rgba(124, 168, 255, 0.22)',
-                      background: 'rgba(6, 12, 34, 0.72)',
-                      color: '#dce9ff',
-                      fontSize: '11.5px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Download size={12} />
-                    <span>저장</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowImport((v) => !v)}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: '7px',
-                      border: '1px solid rgba(124, 168, 255, 0.22)',
-                      background: 'rgba(6, 12, 34, 0.72)',
-                      color: '#dce9ff',
-                      fontSize: '11.5px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Upload size={12} />
-                    <span>불러오기</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    title="기본 Slow Club 추천곡으로 초기화"
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: '7px',
-                      border: '1px solid rgba(124, 168, 255, 0.22)',
-                      background: 'rgba(6, 12, 34, 0.72)',
-                      color: 'rgba(196, 214, 252, 0.75)',
-                      fontSize: '11.5px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <RotateCcw size={12} />
-                    <span>초기화</span>
-                  </button>
-                </div>
-
-                {showImport && (
-                  <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <textarea
-                      rows={4}
-                      value={importText}
-                      onChange={(e) => setImportText(e.target.value)}
-                      placeholder='[{"title": "...", "artist": "...", "url": "https://..."}]'
-                      className="font-mono-code"
-                      style={{
-                        width: '100%',
-                        padding: '8px',
-                        borderRadius: '8px',
-                        border: '1px solid rgba(124, 168, 255, 0.25)',
-                        background: 'rgba(2, 5, 18, 0.9)',
-                        color: '#dce9ff',
-                        fontSize: '11px',
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleImportSubmit}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '7px',
-                        border: '1px solid rgba(132, 180, 255, 0.45)',
-                        background: 'rgba(30, 74, 214, 0.4)',
-                        color: '#ffffff',
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      JSON 목록 적용
-                    </button>
-                  </div>
-                )}
+                <a
+                  href={currentTrack.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="원본 페이지에서 열기"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '12px',
+                    color: 'rgba(182, 204, 248, 0.72)',
+                  }}
+                >
+                  <ExternalLink size={13} />
+                  <span>원본</span>
+                </a>
               </div>
             </div>
           )}
         </section>
 
-        {/* Tracklist Panel */}
+        {/* Right: Editorial Tracklist */}
         <section style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
             <span
@@ -786,9 +591,11 @@ export default function PlaylistPage() {
             >
               Tracklist ({tracks.length})
             </span>
-            <span style={{ fontSize: '11px', color: 'rgba(176, 198, 245, 0.55)' }}>
-              {storageMode === 'd1' ? 'Cloudflare D1에 영구 저장됨' : '현재 브라우저에 저장됨'}
-            </span>
+            {canEdit && (
+              <span style={{ fontSize: '11px', color: 'rgba(155, 194, 255, 0.78)' }}>
+                편집 가능
+              </span>
+            )}
           </div>
 
           {tracks.map((track, index) => {
@@ -801,14 +608,24 @@ export default function PlaylistPage() {
                 style={{
                   borderRadius: '12px',
                   padding: '12px 14px',
-                  borderColor: active ? 'rgba(132, 180, 255, 0.6)' : undefined,
+                  borderColor: active ? 'rgba(132, 180, 255, 0.62)' : undefined,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: '12px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                <div
+                  onClick={() => (playingThis ? stopPlayback() : playTrack(track.id))}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    minWidth: 0,
+                    flex: 1,
+                    cursor: 'pointer',
+                  }}
+                >
                   <span
                     className="font-mono-code"
                     style={{
@@ -821,21 +638,16 @@ export default function PlaylistPage() {
                     {String(index + 1).padStart(2, '0')}
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={() => (playingThis ? stopPlayback() : playTrack(track.id))}
-                    title={playingThis ? '정지' : '재생'}
+                  <div
                     style={{
                       position: 'relative',
-                      width: '46px',
-                      height: '46px',
+                      width: '50px',
+                      height: '50px',
                       borderRadius: '9px',
                       overflow: 'hidden',
                       flexShrink: 0,
                       border: '1px solid rgba(124, 168, 255, 0.28)',
                       background: '#081236',
-                      padding: 0,
-                      cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -849,7 +661,7 @@ export default function PlaylistPage() {
                           width: '100%',
                           height: '100%',
                           objectFit: 'cover',
-                          opacity: playingThis ? 0.5 : 0.85,
+                          opacity: playingThis ? 0.5 : 0.88,
                         }}
                       />
                     ) : (
@@ -862,13 +674,13 @@ export default function PlaylistPage() {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        background: 'rgba(2, 5, 18, 0.35)',
+                        background: 'rgba(2, 5, 18, 0.32)',
                         color: '#ffffff',
                       }}
                     >
                       {playingThis ? <Square size={12} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
                     </span>
-                  </button>
+                  </div>
 
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div
@@ -1007,6 +819,477 @@ export default function PlaylistPage() {
           })}
         </section>
       </div>
+
+      {/* Admin Unlock Modal */}
+      {showAuthModal && (
+        <div
+          onClick={() => setShowAuthModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 60,
+            background: 'rgba(2, 5, 16, 0.76)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="noir-card"
+            style={{
+              width: '100%',
+              maxWidth: '380px',
+              borderRadius: '16px',
+              padding: '22px',
+              borderColor: 'rgba(132, 180, 255, 0.42)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Lock size={16} color="#9bc2ff" />
+                <h3
+                  className="font-serif-display"
+                  style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600, color: '#f2f6ff' }}
+                >
+                  관리자 잠금 해제
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(false)}
+                aria-label="닫기"
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: 'rgba(124, 168, 255, 0.12)',
+                  color: '#dce9ff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <p style={{ margin: '0 0 14px', fontSize: '12.5px', lineHeight: 1.6, color: 'var(--text-muted)' }}>
+              관리자 비밀번호를 입력하면 트랙 추가, 순서 변경, 삭제 기능을 사용할 수 있습니다.
+            </p>
+
+            <form onSubmit={handleUnlockSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <input
+                type="password"
+                autoFocus
+                required
+                value={pwInput}
+                onChange={(e) => setPwInput(e.target.value)}
+                placeholder="ADMIN_PASSWORD 입력"
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '9px',
+                  border: '1px solid rgba(124, 168, 255, 0.3)',
+                  background: 'rgba(3, 7, 22, 0.9)',
+                  color: '#eef4ff',
+                  fontSize: '13px',
+                }}
+              />
+
+              {authMsg && (
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    background: 'rgba(180, 45, 70, 0.22)',
+                    border: '1px solid rgba(255, 120, 140, 0.36)',
+                    color: '#ffc4cf',
+                  }}
+                >
+                  {authMsg.text}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={verifyingAuth}
+                style={{
+                  marginTop: '4px',
+                  padding: '10px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(145, 190, 255, 0.52)',
+                  background: 'rgba(30, 74, 214, 0.45)',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: 500,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <Unlock size={14} />
+                <span>{verifyingAuth ? '확인 중...' : '잠금 해제'}</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Track & JSON Management Modal (Unlocked Mode) */}
+      {showAddModal && canEdit && (
+        <div
+          onClick={() => setShowAddModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 60,
+            background: 'rgba(2, 5, 16, 0.76)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+            overflowY: 'auto',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="noir-card"
+            style={{
+              width: '100%',
+              maxWidth: '440px',
+              borderRadius: '16px',
+              padding: '22px',
+              borderColor: 'rgba(132, 180, 255, 0.42)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <h3
+                className="font-serif-display"
+                style={{ margin: 0, fontSize: '1.3rem', fontWeight: 600, color: '#f2f6ff' }}
+              >
+                + 링크 추가하기
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                aria-label="닫기"
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: 'rgba(124, 168, 255, 0.12)',
+                  color: '#dce9ff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-muted)', marginBottom: '5px' }}>
+                  유튜브 또는 음악 링크 *
+                </label>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    type="text"
+                    autoFocus
+                    required
+                    value={urlInput}
+                    onChange={(e) => setUrlInput(e.target.value)}
+                    onPaste={handleUrlPaste}
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      padding: '8px 11px',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(124, 168, 255, 0.25)',
+                      background: 'rgba(3, 7, 22, 0.85)',
+                      color: '#eef4ff',
+                      fontSize: '12.5px',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleFetchMeta()}
+                    disabled={fetchingMeta || !urlInput.trim()}
+                    title="유튜브에서 제목/채널 자동 가져오기"
+                    style={{
+                      padding: '8px 11px',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(124, 168, 255, 0.28)',
+                      background: 'rgba(18, 42, 118, 0.45)',
+                      color: '#dce9ff',
+                      fontSize: '11.5px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Sparkles size={13} />
+                    <span>{fetchingMeta ? '조회중' : '자동입력'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-muted)', marginBottom: '5px' }}>
+                  곡 제목 (비워두면 자동 또는 기본명)
+                </label>
+                <input
+                  type="text"
+                  value={titleInput}
+                  onChange={(e) => setTitleInput(e.target.value)}
+                  placeholder="예: Mysteries of Love"
+                  style={{
+                    width: '100%',
+                    padding: '8px 11px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(124, 168, 255, 0.22)',
+                    background: 'rgba(3, 7, 22, 0.85)',
+                    color: '#eef4ff',
+                    fontSize: '12.5px',
+                  }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-muted)', marginBottom: '5px' }}>
+                  아티스트 / 채널명
+                </label>
+                <input
+                  type="text"
+                  value={artistInput}
+                  onChange={(e) => setArtistInput(e.target.value)}
+                  placeholder="예: Julee Cruise"
+                  style={{
+                    width: '100%',
+                    padding: '8px 11px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(124, 168, 255, 0.22)',
+                    background: 'rgba(3, 7, 22, 0.85)',
+                    color: '#eef4ff',
+                    fontSize: '12.5px',
+                  }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-muted)', marginBottom: '5px' }}>
+                  한 줄 메모 (선택)
+                </label>
+                <input
+                  type="text"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="이 곡을 고른 이유나 어울리는 분위기"
+                  style={{
+                    width: '100%',
+                    padding: '8px 11px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(124, 168, 255, 0.22)',
+                    background: 'rgba(3, 7, 22, 0.85)',
+                    color: '#eef4ff',
+                    fontSize: '12.5px',
+                  }}
+                />
+              </div>
+
+              {formMsg && (
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    background:
+                      formMsg.type === 'error'
+                        ? 'rgba(180, 45, 70, 0.2)'
+                        : 'rgba(30, 74, 214, 0.22)',
+                    border:
+                      formMsg.type === 'error'
+                        ? '1px solid rgba(255, 120, 140, 0.35)'
+                        : '1px solid rgba(124, 168, 255, 0.3)',
+                    color: formMsg.type === 'error' ? '#ffc4cf' : '#dce9ff',
+                  }}
+                >
+                  {formMsg.text}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                style={{
+                  marginTop: '4px',
+                  padding: '10px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(145, 190, 255, 0.5)',
+                  background: 'rgba(30, 74, 214, 0.42)',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: 500,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <Plus size={15} />
+                <span>{submitting ? '저장 중...' : '플레이리스트에 추가'}</span>
+              </button>
+            </form>
+
+            {/* Backup & Sync Toolbar */}
+            <div
+              style={{
+                marginTop: '18px',
+                paddingTop: '14px',
+                borderTop: '1px solid rgba(124, 168, 255, 0.14)',
+              }}
+            >
+              <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}>
+                목록 백업 및 JSON 일괄 관리
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={handleCopyJson}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: '7px',
+                    border: '1px solid rgba(124, 168, 255, 0.22)',
+                    background: 'rgba(6, 12, 34, 0.72)',
+                    color: '#dce9ff',
+                    fontSize: '11.5px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copied ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copied ? '복사됨' : 'JSON 복사'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadJson}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: '7px',
+                    border: '1px solid rgba(124, 168, 255, 0.22)',
+                    background: 'rgba(6, 12, 34, 0.72)',
+                    color: '#dce9ff',
+                    fontSize: '11.5px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Download size={12} />
+                  <span>저장</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowImport((v) => !v)}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: '7px',
+                    border: '1px solid rgba(124, 168, 255, 0.22)',
+                    background: 'rgba(6, 12, 34, 0.72)',
+                    color: '#dce9ff',
+                    fontSize: '11.5px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Upload size={12} />
+                  <span>불러오기</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  title="기본 Slow Club 추천곡으로 초기화"
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: '7px',
+                    border: '1px solid rgba(124, 168, 255, 0.22)',
+                    background: 'rgba(6, 12, 34, 0.72)',
+                    color: 'rgba(196, 214, 252, 0.75)',
+                    fontSize: '11.5px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <RotateCcw size={12} />
+                  <span>초기화</span>
+                </button>
+              </div>
+
+              {showImport && (
+                <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <textarea
+                    rows={4}
+                    value={importText}
+                    onChange={(e) => setImportText(e.target.value)}
+                    placeholder='[{"title": "...", "artist": "...", "url": "https://..."}]'
+                    className="font-mono-code"
+                    style={{
+                      width: '100%',
+                      padding: '8px',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(124, 168, 255, 0.25)',
+                      background: 'rgba(2, 5, 18, 0.9)',
+                      color: '#dce9ff',
+                      fontSize: '11px',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleImportSubmit}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: '7px',
+                      border: '1px solid rgba(132, 180, 255, 0.45)',
+                      background: 'rgba(30, 74, 214, 0.4)',
+                      color: '#ffffff',
+                      fontSize: '12px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    JSON 목록 적용
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

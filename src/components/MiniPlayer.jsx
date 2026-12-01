@@ -1,8 +1,9 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Play, Square, SkipBack, SkipForward, Tv, ExternalLink, Disc3 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 
 export default function MiniPlayer() {
+  const location = useLocation();
   const {
     tracks,
     currentTrack,
@@ -17,6 +18,7 @@ export default function MiniPlayer() {
 
   if (!currentTrack || tracks.length === 0) return null;
 
+  const isOnPlaylistPage = location.pathname === '/playlist';
   const isYouTube = currentTrack.type === 'youtube' || currentTrack.type === 'youtube-playlist';
 
   return (
@@ -33,8 +35,8 @@ export default function MiniPlayer() {
         maxWidth: 'calc(100vw - 28px)',
       }}
     >
-      {/* Keep iframe mounted while playing so audio continues across pages & curtain transitions */}
-      {isPlaying && isYouTube && currentTrack.embedUrl && (
+      {/* Keep iframe mounted while playing outside PlaylistPage so audio continues across pages & curtain transitions */}
+      {!isOnPlaylistPage && isPlaying && isYouTube && currentTrack.embedUrl && (
         <div
           style={{
             width: isVideoExpanded ? '300px' : '1px',
@@ -213,25 +215,27 @@ export default function MiniPlayer() {
           </button>
 
           {isYouTube ? (
-            <button
-              type="button"
-              onClick={() => setIsVideoExpanded((v) => !v)}
-              title={isVideoExpanded ? '영상 창 접기' : '유튜브 영상 창 보기'}
-              style={{
-                width: '28px',
-                height: '28px',
-                borderRadius: '50%',
-                border: 'none',
-                background: isVideoExpanded ? 'rgba(110, 155, 255, 0.25)' : 'transparent',
-                color: isVideoExpanded ? '#ffffff' : 'rgba(185, 208, 252, 0.72)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-              }}
-            >
-              <Tv size={14} />
-            </button>
+            !isOnPlaylistPage && (
+              <button
+                type="button"
+                onClick={() => setIsVideoExpanded((v) => !v)}
+                title={isVideoExpanded ? '영상 창 접기' : '유튜브 영상 창 보기'}
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: isVideoExpanded ? 'rgba(110, 155, 255, 0.25)' : 'transparent',
+                  color: isVideoExpanded ? '#ffffff' : 'rgba(185, 208, 252, 0.72)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <Tv size={14} />
+              </button>
+            )
           ) : (
             <a
               href={currentTrack.url}

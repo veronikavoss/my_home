@@ -380,7 +380,7 @@ export default function StageShell({ children }) {
               color: 'rgba(218, 232, 255, 0.84)',
             }}
           >
-            허무한 인생에 남기는 작은 흔적들...
+            유한한 인생에 남기는 작은 흔적들...
           </p>
 
           <div

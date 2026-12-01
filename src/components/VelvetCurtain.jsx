@@ -78,27 +78,27 @@ const FS_SOURCE = `
     float isRight = step(0.5 * (leftEdge + rightEdge), uv.x);
     float clothU = mix(leftClothU, rightClothU, isRight);
 
-    // Single lookup from pre-baked seamless crushed velvet texture
-    vec4 tex = texture2D(uVelvetTex, vec2(clothU * 2.2, uv.y * 1.15));
+    // Single lookup from pre-baked seamless luxury silk-velvet texture
+    vec4 tex = texture2D(uVelvetTex, vec2(clothU * 1.25, uv.y * 0.65));
     float napHeight = tex.r - 0.5;
     float dNapDx = (tex.g - 0.5) * 2.0;
     float dNapDy = (tex.b - 0.5) * 2.0;
-    float foldWarp = (tex.a - 0.5) * 2.1;
+    float foldWarp = (tex.a - 0.5) * 1.4;
 
-    // Analytical heavy vertical drapery pleats + X slope
-    float pleatBoost = 1.0 + rowOpenVal * 0.35;
-    float a1 = clothU * 26.0 + foldWarp;
-    float a2 = clothU * 52.0 - 1.1 + foldWarp * 0.85;
-    float a3 = clothU * 11.0 + 0.6;
-    float macroPleats = (sin(a1) + sin(a2) * 0.46 + sin(a3) * 0.52) * 0.52 * pleatBoost;
-    float dPleatsDx = (cos(a1) * 1.05 + cos(a2) * 0.96 + cos(a3) * 0.23) * pleatBoost;
+    // Monumental, wide sculptural theater drapery folds (fewer, grander waves)
+    float pleatBoost = 1.0 + rowOpenVal * 0.32;
+    float a1 = clothU * 11.5 + foldWarp * 1.05;
+    float a2 = clothU * 21.0 - 0.8 + foldWarp * 0.75;
+    float a3 = clothU * 5.2 + 0.7;
+    float macroPleats = (sin(a1) * 0.72 + sin(a2) * 0.22 + sin(a3) * 0.34) * 0.72 * pleatBoost;
+    float dPleatsDx = (cos(a1) * 0.64 + cos(a2) * 0.36 + cos(a3) * 0.14) * pleatBoost;
 
     // Calm, heavy theatrical idle air movement + analytical derivatives
-    float bPhase1 = uv.y * 3.6 - uTime * 0.45 + clothU * 5.2;
-    float bPhase2 = clothU * 11.0 + uTime * 0.35;
-    float breeze = sin(bPhase1) * 0.032 + sin(bPhase2) * 0.018;
-    float dBreezeDx = cos(bPhase1) * 0.032 * 5.2 + cos(bPhase2) * 0.018 * 11.0;
-    float dBreezeDy = cos(bPhase1) * 0.032 * 3.6;
+    float bPhase1 = uv.y * 3.2 - uTime * 0.42 + clothU * 4.0;
+    float bPhase2 = clothU * 8.0 + uTime * 0.32;
+    float breeze = sin(bPhase1) * 0.028 + sin(bPhase2) * 0.015;
+    float dBreezeDx = cos(bPhase1) * 0.028 * 4.0 + cos(bPhase2) * 0.015 * 8.0;
+    float dBreezeDy = cos(bPhase1) * 0.028 * 3.2;
 
     // Interactive mouse cloth ripples + analytical derivatives (skipped when idle)
     float ripples = 0.0;
@@ -144,9 +144,9 @@ const FS_SOURCE = `
       dPushDy = -push * 76.0 * md.y * 0.72;
     }
 
-    float h0 = macroPleats + anchor * (breeze + ripples + cursorPush) + napHeight * 0.58;
-    float dhdx = dPleatsDx + dNapDx * 1.35 + anchor * (dBreezeDx * 0.12 + dRipDx * 0.075 + dPushDx * 0.08);
-    float dhdy = dNapDy * 0.95 + anchor * (dBreezeDy * 0.14 + dRipDy * 0.065 + dPushDy * 0.08);
+    float h0 = macroPleats + anchor * (breeze + ripples + cursorPush) + napHeight * 0.36;
+    float dhdx = dPleatsDx + dNapDx * 0.52 + anchor * (dBreezeDx * 0.12 + dRipDx * 0.075 + dPushDx * 0.08);
+    float dhdy = dNapDy * 0.38 + anchor * (dBreezeDy * 0.14 + dRipDy * 0.065 + dPushDy * 0.08);
     vec3 normal = normalize(vec3(-dhdx, -dhdy, 1.0));
 
     // Theatrical key light + subtle cursor spotlight
@@ -155,19 +155,19 @@ const FS_SOURCE = `
     vec3 halfVec = normalize(lightDir + viewDir);
 
     float ndl = max(0.0, dot(normal, lightDir));
-    float fresnel = pow(max(1.0 - max(0.0, normal.z), 0.0001), 2.4);
-    float spec = pow(max(0.0, dot(normal, halfVec)), 14.0);
+    float fresnel = pow(max(1.0 - max(0.0, normal.z), 0.0001), 2.1);
+    float spec = pow(max(0.0, dot(normal, halfVec)), 6.0);
 
-    // Crushed Blue Velvet palette
-    vec3 abyssNavy = vec3(0.008, 0.020, 0.075);
-    vec3 royalIndigo = vec3(0.043, 0.135, 0.440);
-    vec3 cobaltPile = vec3(0.118, 0.290, 0.840);
-    vec3 sapphireSheen = vec3(0.43, 0.61, 1.0);
+    // Plush Luxury Blue Velvet palette
+    vec3 abyssNavy = vec3(0.004, 0.016, 0.059);
+    vec3 royalIndigo = vec3(0.035, 0.118, 0.392);
+    vec3 cobaltPile = vec3(0.094, 0.255, 0.761);
+    vec3 sapphireSheen = vec3(0.365, 0.557, 0.961);
 
-    float velvetTerm = clamp(ndl * 0.62 + fresnel * 0.78 + h0 * 0.18, 0.0, 1.0);
-    vec3 col = mix(abyssNavy, royalIndigo, smoothstep(0.08, 0.52, velvetTerm));
-    col = mix(col, cobaltPile, smoothstep(0.45, 0.84, velvetTerm));
-    col += sapphireSheen * (spec * 0.42 + fresnel * 0.26);
+    float velvetTerm = clamp(ndl * 0.64 + fresnel * 0.72 + h0 * 0.14, 0.0, 1.0);
+    vec3 col = mix(abyssNavy, royalIndigo, smoothstep(0.08, 0.54, velvetTerm));
+    col = mix(col, cobaltPile, smoothstep(0.46, 0.86, velvetTerm));
+    col += sapphireSheen * (spec * 0.30 + fresnel * 0.34);
 
     // Cursor spotlight sheen
     if (uMouseActive > 0.005) {
@@ -192,7 +192,7 @@ const FS_SOURCE = `
     float vignette = 1.0 - dot(vigUv, vigUv) * 0.68;
     col *= clamp(vignette, 0.35, 1.0);
 
-    float grain = (hash(uv * uRes) - 0.5) * 0.026;
+    float grain = (hash(uv * uRes) - 0.5) * 0.018;
     col = clamp(col + grain, 0.0, 1.0);
 
     float outAlpha = clamp(curtainMask + gapShadow, 0.0, 1.0);
@@ -229,12 +229,12 @@ function periodicNoise(u, v, period) {
 
 function periodicFbm(u, v, basePeriod) {
   let val = 0.0;
-  let amp = 0.5;
+  let amp = 0.55;
   let p = basePeriod;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     val += amp * periodicNoise(u, v, p);
     p *= 2;
-    amp *= 0.5;
+    amp *= 0.46;
   }
   return val;
 }
@@ -249,9 +249,9 @@ function createVelvetTexture(gl) {
     for (let x = 0; x < n; x++) {
       const u = x / n;
       const idx = y * n + x;
-      const f = periodicFbm(u * 1.0, v * 1.0, 4);
-      const warp = periodicFbm(u * 2.0, v * 1.0, 8);
-      const crushed = periodicFbm(u * 3.0 + warp * 0.25, v * 2.0 + warp * 0.14, 16);
+      const f = periodicFbm(u * 1.0, v * 1.0, 2);
+      const warp = periodicFbm(u * 1.2, v * 0.8, 4);
+      const crushed = periodicFbm(u * 1.6 + warp * 0.22, v * 1.0 + warp * 0.12, 6);
       fold[idx] = f;
       nap[idx] = crushed;
     }
@@ -265,8 +265,8 @@ function createVelvetTexture(gl) {
       const xm = (x - 1 + n) % n;
       const xp = (x + 1) % n;
       const idx = y * n + x;
-      const dx = Math.max(-1, Math.min(1, (nap[y * n + xp] - nap[y * n + xm]) * 6.5));
-      const dy = Math.max(-1, Math.min(1, (nap[yp * n + x] - nap[ym * n + x]) * 6.5));
+      const dx = Math.max(-1, Math.min(1, (nap[y * n + xp] - nap[y * n + xm]) * 3.0));
+      const dy = Math.max(-1, Math.min(1, (nap[yp * n + x] - nap[ym * n + x]) * 3.0));
       const o = idx * 4;
       rgba[o] = Math.round(Math.max(0, Math.min(1, nap[idx])) * 255);
       rgba[o + 1] = Math.round((dx * 0.5 + 0.5) * 255);
@@ -582,7 +582,7 @@ export default function VelvetCurtain({
       const w = canvas.width;
       const h = canvas.height;
       ctx2d.clearRect(0, 0, w, h);
-      const folds = 24;
+      const folds = 12;
 
       const drawSide = (isRight) => {
         ctx2d.save();
