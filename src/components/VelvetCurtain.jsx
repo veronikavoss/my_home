@@ -295,10 +295,10 @@ function createVelvetTexture(gl) {
 export default function VelvetCurtain({
   isOpen,
   breezeSignal = 0,
-  folds = 13,
-  textureDepth = 0.42,
-  flutter = 0.45,
-  trail = 0.20,
+  folds = 12,
+  textureDepth = 0.62,
+  flutter = 0.38,
+  trail = 0.18,
   onProgress,
   onHeroReady,
 }) {
