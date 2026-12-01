@@ -92,6 +92,57 @@ export function parseMediaUrl(rawUrl) {
   };
 }
 
+export function extractYouTubePlaylistId(rawInput) {
+  if (!rawInput || typeof rawInput !== 'string') return null;
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  if (/^(?:PL|OLAK5uy_|RDCLAK|RD|UU|LL|FL|EL)[a-zA-Z0-9_-]{8,}$/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  let normalized = trimmed;
+  if (!/^https?:\/\//i.test(normalized)) {
+    normalized = `https://${normalized}`;
+  }
+
+  try {
+    const parsed = new URL(normalized);
+    const listParam = parsed.searchParams.get('list');
+    if (listParam) {
+      const clean = listParam.replace(/[^a-zA-Z0-9_-]/g, '');
+      return clean || null;
+    }
+  } catch {
+    // ignore malformed URL
+  }
+
+  return null;
+}
+
+export function getActiveEmbedUrl(track, mediaMode = 'video') {
+  if (!track) return null;
+  if (mediaMode === 'song') {
+    return track.audioEmbedUrl || track.embedUrl || null;
+  }
+  return track.videoEmbedUrl || track.embedUrl || null;
+}
+
+export function getActiveExternalUrl(track, mediaMode = 'video') {
+  if (!track) return null;
+  if (mediaMode === 'song') {
+    return track.audioUrl || track.url || null;
+  }
+  return track.videoUrl || track.url || null;
+}
+
+export function hasSeparateMediaSources(track) {
+  if (!track) return false;
+  const songEmbed = getActiveEmbedUrl(track, 'song');
+  const videoEmbed = getActiveEmbedUrl(track, 'video');
+  return Boolean(songEmbed && videoEmbed && songEmbed !== videoEmbed);
+}
+
 /**
  * Fetch track title & channel name via Worker proxy first, then fall back to public oEmbed.
  */

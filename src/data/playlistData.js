@@ -1,6 +1,12 @@
+export const DEFAULT_PLAYLISTS = [
+  { id: 'pl-rock', name: '락', position: 0 },
+  { id: 'pl-kpop', name: '가요', position: 1 },
+];
+
 export const DEFAULT_PLAYLIST = [
   {
     id: 'track-blue-velvet',
+    collectionId: null,
     title: 'Blue Velvet',
     artist: 'Bobby Vinton',
     note: 'Slow Club 무대 커튼 뒤로 가장 먼저 흐르는 테마 곡',
@@ -9,10 +15,15 @@ export const DEFAULT_PLAYLIST = [
     videoId: '4Dwqxs6mEFg',
     playlistId: null,
     embedUrl: 'https://www.youtube.com/embed/4Dwqxs6mEFg?autoplay=1&rel=0',
+    audioUrl: null,
+    audioEmbedUrl: null,
+    videoUrl: null,
+    videoEmbedUrl: null,
     thumbnail: 'https://i.ytimg.com/vi/4Dwqxs6mEFg/hqdefault.jpg',
   },
   {
     id: 'track-in-dreams',
+    collectionId: null,
     title: 'In Dreams',
     artist: 'Roy Orbison',
     note: '심야 드라이브와 린치적 누아르의 정수를 담은 발라드',
@@ -21,10 +32,15 @@ export const DEFAULT_PLAYLIST = [
     videoId: '6tEdYQozrM8',
     playlistId: null,
     embedUrl: 'https://www.youtube.com/embed/6tEdYQozrM8?autoplay=1&rel=0',
+    audioUrl: null,
+    audioEmbedUrl: null,
+    videoUrl: null,
+    videoEmbedUrl: null,
     thumbnail: 'https://i.ytimg.com/vi/6tEdYQozrM8/hqdefault.jpg',
   },
   {
     id: 'track-falling',
+    collectionId: null,
     title: 'Falling',
     artist: 'Julee Cruise',
     note: '안개 낀 새벽 숲과 푸른 조명 아래 어울리는 드림팝',
@@ -33,6 +49,10 @@ export const DEFAULT_PLAYLIST = [
     videoId: 'EIUeZ4OqLXU',
     playlistId: null,
     embedUrl: 'https://www.youtube.com/embed/EIUeZ4OqLXU?autoplay=1&rel=0',
+    audioUrl: null,
+    audioEmbedUrl: null,
+    videoUrl: null,
+    videoEmbedUrl: null,
     thumbnail: 'https://i.ytimg.com/vi/EIUeZ4OqLXU/hqdefault.jpg',
   },
 ];

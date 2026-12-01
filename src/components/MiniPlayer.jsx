@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Play, Square, SkipBack, SkipForward, Tv, ExternalLink, Disc3 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
+import { getActiveEmbedUrl, getActiveExternalUrl } from '../utils/youtube';
 
 export default function MiniPlayer() {
   const location = useLocation();
@@ -9,6 +10,7 @@ export default function MiniPlayer() {
     currentTrack,
     isPlaying,
     isVideoExpanded,
+    mediaMode,
     setIsVideoExpanded,
     togglePlay,
     stopPlayback,
@@ -20,6 +22,8 @@ export default function MiniPlayer() {
 
   const isOnPlaylistPage = location.pathname === '/playlist';
   const isYouTube = currentTrack.type === 'youtube' || currentTrack.type === 'youtube-playlist';
+  const activeEmbedUrl = getActiveEmbedUrl(currentTrack, mediaMode);
+  const activeExternalUrl = getActiveExternalUrl(currentTrack, mediaMode);
 
   return (
     <div
@@ -36,7 +40,7 @@ export default function MiniPlayer() {
       }}
     >
       {/* Keep iframe mounted while playing outside PlaylistPage so audio continues across pages & curtain transitions */}
-      {!isOnPlaylistPage && isPlaying && isYouTube && currentTrack.embedUrl && (
+      {!isOnPlaylistPage && isPlaying && isYouTube && activeEmbedUrl && (
         <div
           style={{
             width: isVideoExpanded ? '300px' : '1px',
@@ -52,10 +56,10 @@ export default function MiniPlayer() {
           }}
         >
           <iframe
-            key={currentTrack.id}
+            key={`${currentTrack.id}::${activeEmbedUrl}`}
             width="300"
             height="169"
-            src={currentTrack.embedUrl}
+            src={activeEmbedUrl}
             title={currentTrack.title}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
@@ -238,7 +242,7 @@ export default function MiniPlayer() {
             )
           ) : (
             <a
-              href={currentTrack.url}
+              href={activeExternalUrl || currentTrack.url}
               target="_blank"
               rel="noopener noreferrer"
               title="외부 링크 열기"
