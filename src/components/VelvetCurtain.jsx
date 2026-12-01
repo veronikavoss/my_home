@@ -1,15 +1,8 @@
 import { useEffect, useRef } from 'react';
 
 const ROW_COUNT = 12;
-const MAX_IMPULSES = 10;
+const MAX_IMPULSES = 8;
 const TEX_SIZE = 512;
-
-const VARIANT_MAP = {
-  criterion: 0,
-  silk: 1,
-  noir: 2,
-  velour: 3,
-};
 
 const VS_SOURCE = `
   attribute vec2 aPos;
@@ -28,13 +21,16 @@ const FS_SOURCE = `
   uniform vec2 uRes;
   uniform float uTime;
   uniform vec2 uMouse;
+  uniform vec2 uMouseVel;
   uniform float uMouseActive;
   uniform float uRowOpen[12];
-  uniform float uIntensity;
+  uniform float uFolds;
+  uniform float uTextureDepth;
+  uniform float uFlutter;
+  uniform float uTrail;
   uniform float uHasImpulses;
-  uniform float uVariant;
-  uniform vec4 uImpulses[10];
-  uniform vec2 uImpulseDirs[10];
+  uniform vec4 uImpulses[8];
+  uniform vec2 uImpulseDirs[8];
   uniform sampler2D uVelvetTex;
 
   float sampleRowOpen(float y) {
@@ -80,164 +76,119 @@ const FS_SOURCE = `
       return;
     }
 
-    // Silky mouse flutter displacement + surface ripples (clean 1.4s decay, no lingering afterimage)
-    float ripples = 0.0;
-    float dRipDx = 0.0;
-    float dRipDy = 0.0;
+    // 1) Instant live cursor sway (zero afterimage when mouse stops)
     float swayShift = 0.0;
-    if (uHasImpulses > 0.5) {
-      for (int i = 0; i < 10; i++) {
+    float liveRip = 0.0;
+    float liveDx = 0.0;
+    float liveDy = 0.0;
+    if (uFlutter > 0.005 && uMouseActive > 0.005) {
+      vec2 md = uv - uMouse;
+      md.y *= 0.72;
+      float mDist2 = dot(md, md);
+      float bell = exp(-mDist2 * 18.0) * uMouseActive * uFlutter;
+      float velWave = dot(md, uMouseVel) * bell;
+      liveRip += velWave * 1.4 - bell * 0.12;
+      liveDx += (uMouseVel.x * bell - 36.0 * md.x * velWave) * 0.45 + 36.0 * md.x * bell * 0.10;
+      liveDy += (uMouseVel.y * bell - 36.0 * md.y * velWave) * 0.35 + 36.0 * md.y * bell * 0.08;
+      swayShift += uMouseVel.x * bell * 0.028 * anchor;
+    }
+
+    // 2) Short controllable trailing ripple driven by uTrail
+    float trailRip = 0.0;
+    float trailDx = 0.0;
+    float trailDy = 0.0;
+    if (uTrail > 0.01 && uFlutter > 0.005 && uHasImpulses > 0.5) {
+      float maxAge = 0.18 + uTrail * 1.02;
+      float decayRate = mix(9.0, 2.2, uTrail);
+      for (int i = 0; i < 8; i++) {
         vec4 imp = uImpulses[i];
         float age = uTime - imp.z;
-        if (age > 0.0 && age < 1.4 && imp.w > 0.001) {
+        if (age > 0.0 && age < maxAge && imp.w > 0.001) {
           vec2 d = uv - imp.xy;
           d.y *= 0.72;
           float dist = length(d) + 0.0001;
-          float env = exp(-dist * 5.2) * exp(-age * 2.5);
-          float phase = dist * 16.5 - age * 7.6;
+          float env = exp(-dist * 5.8) * exp(-age * decayRate);
+          float phase = dist * 16.0 - age * 7.8;
           float wave = sin(phase) * env;
-          float dWaveDr = (cos(phase) * 16.5 - sin(phase) * 5.2) * env;
+          float dWaveDr = (cos(phase) * 16.0 - sin(phase) * 5.8) * env;
 
-          float dragEnv = exp(-dist * 8.0) * exp(-age * 3.4) * 1.8;
-          vec2 dir = uImpulseDirs[i];
-          float drag = dot(d, dir) * dragEnv;
-
-          float wStr = imp.w;
-          ripples += (wave * 0.34 + drag) * wStr;
+          float wStr = imp.w * uFlutter * uTrail;
+          trailRip += wave * 0.30 * wStr;
           vec2 radial = d / dist;
-          dRipDx += (dWaveDr * 0.34 * radial.x + (dir.x - 8.0 * dot(d, dir) * radial.x) * dragEnv) * wStr;
-          dRipDy += (dWaveDr * 0.34 * radial.y + (dir.y - 8.0 * dot(d, dir) * radial.y) * dragEnv) * 0.72 * wStr;
+          trailDx += dWaveDr * 0.24 * radial.x * wStr;
+          trailDy += dWaveDr * 0.24 * radial.y * 0.72 * wStr;
 
           float dirSign = d.x >= 0.0 ? 1.0 : -1.0;
-          swayShift += (dir.x * dragEnv * 0.022 + wave * 0.011 * dirSign) * wStr * anchor;
+          swayShift += wave * 0.012 * dirSign * wStr * anchor;
         }
       }
-      swayShift = clamp(swayShift, -0.035, 0.035);
     }
+    swayShift = clamp(swayShift, -0.038, 0.038);
 
-    // Remap screen UV into left/right gathered cloth space + physical sway displacement
+    // Remap screen UV into left/right gathered cloth space
     float leftClothU = (uv.x / max(leftEdge, 0.001)) * 0.5;
     float rightClothU = 0.5 + ((uv.x - rightEdge) / max(1.0 - rightEdge, 0.001)) * 0.5;
     float isRight = step(0.5 * (leftEdge + rightEdge), uv.x);
     float clothU = clamp(mix(leftClothU, rightClothU, isRight) - swayShift, 0.0, 1.0);
 
-    // Crisp 512x512 seamless crushed-velvet lookup
-    vec2 texScale = uVariant < 0.5
-      ? vec2(1.45, 0.88)
-      : (uVariant < 1.5 ? vec2(1.1, 0.68) : (uVariant < 2.5 ? vec2(1.8, 0.95) : vec2(1.3, 0.8)));
-    vec4 tex = texture2D(uVelvetTex, vec2(clothU * texScale.x, uv.y * texScale.y));
+    // Pre-baked 512x512 brushed silk-velvet texture
+    vec4 tex = texture2D(uVelvetTex, vec2(clothU * 1.5, uv.y * 0.85));
     float napHeight = tex.r - 0.5;
     float dNapDx = (tex.g - 0.5) * 2.0;
     float dNapDy = (tex.b - 0.5) * 2.0;
-    float foldWarp = (tex.a - 0.5) * 2.2;
+    float foldWarp = (tex.a - 0.5) * 1.35 * (0.35 + 0.65 * uTextureDepth);
 
-    float pleatBoost = 1.0 + rowOpenVal * 0.34;
-    float macroPleats = 0.0;
-    float dPleatsDx = 0.0;
-    float napWeight = 0.72;
-    float napSlopeX = 1.45;
-    float napSlopeY = 0.95;
+    // Parametric drapery folds
+    float pleatBoost = 1.0 + rowOpenVal * 0.32;
+    float freq = uFolds * 1.15;
+    float a1 = clothU * freq + foldWarp;
+    float a2 = clothU * (freq * 1.95) - 0.8 + foldWarp * 0.7;
+    float a3 = clothU * (freq * 0.45) + 0.6;
+    float macroPleats = (sin(a1) * 0.68 + sin(a2) * 0.22 + sin(a3) * 0.34) * 0.66 * pleatBoost;
+    float dPleatsDx = (cos(a1) * 0.72 + cos(a2) * 0.42 + cos(a3) * 0.16) * (0.65 + 0.03 * uFolds) * pleatBoost;
 
-    if (uVariant < 0.5) {
-      float a1 = clothU * 14.0 + foldWarp * 1.15;
-      float a2 = clothU * 27.0 - 0.9 + foldWarp * 0.85;
-      float a3 = clothU * 6.2 + 0.5;
-      macroPleats = (sin(a1) * 0.52 + sin(a2) * 0.24 + sin(a3) * 0.38) * 0.62 * pleatBoost;
-      dPleatsDx = (cos(a1) * 0.72 + cos(a2) * 0.55 + cos(a3) * 0.18) * pleatBoost;
-      napWeight = 0.88;
-      napSlopeX = 1.85;
-      napSlopeY = 1.15;
-    } else if (uVariant < 1.5) {
-      float a1 = clothU * 11.5 + foldWarp * 0.75;
-      float a2 = clothU * 21.0 - 0.7 + foldWarp * 0.5;
-      float a3 = clothU * 5.2 + 0.7;
-      macroPleats = (sin(a1) * 0.72 + sin(a2) * 0.20 + sin(a3) * 0.34) * 0.74 * pleatBoost;
-      dPleatsDx = (cos(a1) * 0.68 + cos(a2) * 0.34 + cos(a3) * 0.14) * pleatBoost;
-      napWeight = 0.38;
-      napSlopeX = 0.72;
-      napSlopeY = 0.45;
-    } else if (uVariant < 2.5) {
-      // Variant 2: Midnight Noir (style 03)
-      float a1 = clothU * 19.0 + foldWarp * 1.0;
-      float a2 = clothU * 38.0 - 1.1 + foldWarp * 0.8;
-      float a3 = clothU * 8.5 + 0.4;
-      macroPleats = (sin(a1) * 0.58 + sin(a2) * 0.34 + sin(a3) * 0.36) * 0.65 * pleatBoost;
-      dPleatsDx = (cos(a1) * 0.92 + cos(a2) * 0.76 + cos(a3) * 0.20) * pleatBoost;
-      napWeight = 0.78;
-      napSlopeX = 1.65;
-      napSlopeY = 1.05;
-    } else {
-      float a1 = clothU * 12.5 + uv.y * 0.6 + foldWarp * 0.6;
-      float a2 = clothU * 24.0 - 0.5;
-      float a3 = clothU * 5.8 + 0.9;
-      macroPleats = (sin(a1) * 0.66 + sin(a2) * 0.18 + sin(a3) * 0.34) * 0.66 * pleatBoost;
-      dPleatsDx = (cos(a1) * 0.62 + cos(a2) * 0.28 + cos(a3) * 0.14) * pleatBoost;
-      napWeight = 0.48;
-      napSlopeX = 0.95;
-      napSlopeY = 0.65;
-    }
+    // Subtle ambient breath
+    float bPhase = uv.y * 3.0 - uTime * 0.42 + clothU * 4.0;
+    float breeze = sin(bPhase) * 0.02;
+    float dBreezeDx = cos(bPhase) * 0.08;
+    float dBreezeDy = cos(bPhase) * 0.06;
 
-    // Calm ambient idle movement
-    float bPhase1 = uv.y * 3.0 - uTime * 0.42 + clothU * 4.0;
-    float bPhase2 = clothU * 7.5 + uTime * 0.30;
-    float breeze = sin(bPhase1) * 0.024 + sin(bPhase2) * 0.012;
-    float dBreezeDx = cos(bPhase1) * 0.024 * 4.0 + cos(bPhase2) * 0.012 * 7.5;
-    float dBreezeDy = cos(bPhase1) * 0.024 * 3.0;
+    // Balanced medium velvet pile depth
+    float napWeight = mix(0.06, 0.86, uTextureDepth);
+    float napSlopeX = mix(0.08, 1.48, uTextureDepth);
+    float napSlopeY = mix(0.05, 0.96, uTextureDepth);
 
-    // Gentle cursor indentation
-    float cursorPush = 0.0;
-    float dPushDx = 0.0;
-    float dPushDy = 0.0;
-    if (uMouseActive > 0.005) {
-      vec2 md = uv - uMouse;
-      md.y *= 0.72;
-      float mDist2 = dot(md, md);
-      float push = -exp(-mDist2 * 38.0) * 0.22 * uMouseActive * uIntensity;
-      cursorPush = push;
-      dPushDx = -push * 76.0 * md.x;
-      dPushDy = -push * 76.0 * md.y * 0.72;
-    }
-
-    float h0 = macroPleats + anchor * (breeze + ripples + cursorPush) + napHeight * napWeight;
-    float dhdx = dPleatsDx + dNapDx * napSlopeX + anchor * (dBreezeDx * 0.12 + dRipDx * 0.15 + dPushDx * 0.09);
-    float dhdy = dNapDy * napSlopeY + anchor * (dBreezeDy * 0.14 + dRipDy * 0.12 + dPushDy * 0.09);
+    float h0 = macroPleats + anchor * (breeze + liveRip + trailRip) + napHeight * napWeight;
+    float dhdx = dPleatsDx + dNapDx * napSlopeX + anchor * (dBreezeDx * 0.10 + liveDx + trailDx);
+    float dhdy = dNapDy * napSlopeY + anchor * (dBreezeDy * 0.12 + liveDy + trailDy);
     vec3 normal = normalize(vec3(-dhdx, -dhdy, 1.0));
 
-    // Theatrical key light + cursor spotlight
-    vec3 lightDir = normalize(vec3(-0.34 + (uMouse.x - 0.5) * 0.42 * uMouseActive, -0.44, 0.82));
+    vec3 lightDir = normalize(vec3(-0.34 + (uMouse.x - 0.5) * 0.40 * uMouseActive, -0.44, 0.82));
     vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0));
     vec3 halfVec = normalize(lightDir + viewDir);
 
     float ndl = max(0.0, dot(normal, lightDir));
-    float fresnel = pow(max(1.0 - max(0.0, normal.z), 0.0001), 2.2);
-    float specPower = uVariant < 0.5 ? 10.0 : (uVariant < 1.5 ? 7.0 : (uVariant < 2.5 ? 13.0 : 8.5));
-    float spec = pow(max(0.0, dot(normal, halfVec)), specPower);
+    float fresnel = pow(max(1.0 - max(0.0, normal.z), 0.0001), 2.15);
+    float spec = pow(max(0.0, dot(normal, halfVec)), 9.0);
 
-    vec3 abyssNavy = uVariant > 2.5 ? vec3(0.004, 0.010, 0.042) : vec3(0.004, 0.013, 0.055);
-    vec3 royalIndigo = uVariant > 2.5 ? vec3(0.026, 0.088, 0.310) : vec3(0.040, 0.132, 0.445);
-    vec3 cobaltPile = uVariant < 0.5
-      ? vec3(0.118, 0.305, 0.865)
-      : (uVariant < 1.5 ? vec3(0.095, 0.258, 0.775) : (uVariant < 2.5 ? vec3(0.128, 0.315, 0.890) : vec3(0.070, 0.195, 0.620)));
-    vec3 sapphireSheen = uVariant < 0.5
-      ? vec3(0.45, 0.64, 1.0)
-      : (uVariant < 1.5 ? vec3(0.38, 0.57, 0.97) : (uVariant < 2.5 ? vec3(0.48, 0.67, 1.0) : vec3(0.34, 0.51, 0.88)));
+    vec3 abyssNavy = vec3(0.004, 0.014, 0.058);
+    vec3 royalIndigo = vec3(0.038, 0.126, 0.425);
+    vec3 cobaltPile = vec3(0.105, 0.278, 0.815);
+    vec3 sapphireSheen = vec3(0.41, 0.60, 0.99);
 
-    float velvetTerm = clamp(ndl * 0.62 + fresnel * 0.74 + h0 * 0.20, 0.0, 1.0);
+    float velvetTerm = clamp(ndl * 0.63 + fresnel * 0.72 + h0 * 0.16, 0.0, 1.0);
     vec3 col = mix(abyssNavy, royalIndigo, smoothstep(0.08, 0.52, velvetTerm));
-    col = mix(col, cobaltPile, smoothstep(0.44, 0.84, velvetTerm));
-    col += sapphireSheen * (spec * 0.34 + fresnel * 0.30);
+    col = mix(col, cobaltPile, smoothstep(0.45, 0.85, velvetTerm));
+    col += sapphireSheen * (spec * 0.30 + fresnel * 0.30);
 
-    // Cursor spotlight sheen
     if (uMouseActive > 0.005) {
       vec2 spotVec = vec2((uv.x - uMouse.x) * aspect, uv.y - uMouse.y);
-      float spot = exp(-dot(spotVec, spotVec) * 4.5) * uMouseActive;
-      col += sapphireSheen * spot * 0.16 * (0.4 + velvetTerm);
+      float spot = exp(-dot(spotVec, spotVec) * 4.6) * uMouseActive;
+      col += sapphireSheen * spot * 0.14 * (0.4 + velvetTerm);
     }
 
-    // Inner parted fold darkening & center seam shadow when closed
     float innerDist = mix(max(0.0, leftEdge - uv.x), max(0.0, uv.x - rightEdge), isRight);
-    float innerFoldShadow = smoothstep(0.0, 0.032, innerDist);
-    col *= mix(0.48, 1.0, innerFoldShadow);
+    col *= mix(0.48, 1.0, smoothstep(0.0, 0.032, innerDist));
 
     float centerSeam = 1.0 - (1.0 - smoothstep(0.0, 0.024, abs(uv.x - 0.5))) * 0.42 * (1.0 - smoothstep(0.0, 0.08, rowOpenVal));
     col *= centerSeam;
@@ -245,10 +196,9 @@ const FS_SOURCE = `
     col *= mix(0.55, 1.0, smoothstep(0.0, 0.07, uv.y));
 
     vec2 vigUv = uv - 0.5;
-    float vignette = 1.0 - dot(vigUv, vigUv) * 0.68;
-    col *= clamp(vignette, 0.35, 1.0);
+    col *= clamp(1.0 - dot(vigUv, vigUv) * 0.68, 0.35, 1.0);
 
-    float grain = (hash(uv * uRes) - 0.5) * 0.018;
+    float grain = (hash(uv * uRes) - 0.5) * 0.016;
     col = clamp(col + grain, 0.0, 1.0);
 
     float outAlpha = clamp(curtainMask + gapShadow, 0.0, 1.0);
@@ -285,26 +235,12 @@ function periodicNoise(u, v, period) {
 
 function periodicFbm(u, v, basePeriod, octaves = 3) {
   let val = 0.0;
-  let amp = 0.52;
+  let amp = 0.54;
   let p = basePeriod;
   for (let i = 0; i < octaves; i++) {
     val += amp * periodicNoise(u, v, p);
     p *= 2;
-    amp *= 0.48;
-  }
-  return val;
-}
-
-function ridgedCrushedFbm(u, v, basePeriod) {
-  let val = 0.0;
-  let amp = 0.52;
-  let p = basePeriod;
-  for (let i = 0; i < 4; i++) {
-    const n = periodicNoise(u, v, p);
-    const ridge = 1.0 - Math.abs(2.0 * n - 1.0);
-    val += amp * ridge * ridge;
-    p *= 2;
-    amp *= 0.5;
+    amp *= 0.46;
   }
   return val;
 }
@@ -320,10 +256,10 @@ function createVelvetTexture(gl) {
       const u = x / n;
       const idx = y * n + x;
       const f = periodicFbm(u, v, 3, 3);
-      const warp = periodicFbm(u * 2.0, v * 1.0, 6, 3);
-      const crushed = ridgedCrushedFbm(u * 2.5 + warp * 0.24, v * 1.0 + warp * 0.12, 10);
+      const warp = periodicFbm(u * 1.5, v * 0.8, 5, 2);
+      const brushed = periodicFbm(u * 2.2 + warp * 0.16, v * 0.9 + warp * 0.08, 12, 3);
       fold[idx] = f;
-      nap[idx] = crushed;
+      nap[idx] = brushed;
     }
   }
 
@@ -335,8 +271,8 @@ function createVelvetTexture(gl) {
       const xm = (x - 1 + n) % n;
       const xp = (x + 1) % n;
       const idx = y * n + x;
-      const dx = Math.max(-1, Math.min(1, (nap[y * n + xp] - nap[y * n + xm]) * 4.8));
-      const dy = Math.max(-1, Math.min(1, (nap[yp * n + x] - nap[ym * n + x]) * 4.8));
+      const dx = Math.max(-1, Math.min(1, (nap[y * n + xp] - nap[y * n + xm]) * 3.0));
+      const dy = Math.max(-1, Math.min(1, (nap[yp * n + x] - nap[ym * n + x]) * 3.0));
       const o = idx * 4;
       rgba[o] = Math.round(Math.max(0, Math.min(1, nap[idx])) * 255);
       rgba[o + 1] = Math.round((dx * 0.5 + 0.5) * 255);
@@ -359,8 +295,10 @@ function createVelvetTexture(gl) {
 export default function VelvetCurtain({
   isOpen,
   breezeSignal = 0,
-  intensity = 1.0,
-  variant = 'noir',
+  folds = 13,
+  textureDepth = 0.42,
+  flutter = 0.45,
+  trail = 0.20,
   onProgress,
   onHeroReady,
 }) {
@@ -372,8 +310,10 @@ export default function VelvetCurtain({
     isOpen,
     animElapsed: 99.0,
     heroVisible: !isOpen,
-    intensity,
-    variantId: VARIANT_MAP[variant] ?? 2,
+    folds,
+    textureDepth,
+    flutter,
+    trail,
     impulses: new Float32Array(MAX_IMPULSES * 4),
     impulseDirs: new Float32Array(MAX_IMPULSES * 2),
     impulseHead: 0,
@@ -385,13 +325,13 @@ export default function VelvetCurtain({
   });
 
   useEffect(() => {
-    stateRef.current.intensity = intensity;
-  }, [intensity]);
-
-  useEffect(() => {
-    stateRef.current.variantId = VARIANT_MAP[variant] ?? 2;
-    stateRef.current.wakeLoop?.();
-  }, [variant]);
+    const st = stateRef.current;
+    st.folds = folds;
+    st.textureDepth = textureDepth;
+    st.flutter = flutter;
+    st.trail = trail;
+    st.wakeLoop?.();
+  }, [folds, textureDepth, flutter, trail]);
 
   useEffect(() => {
     const st = stateRef.current;
@@ -406,13 +346,6 @@ export default function VelvetCurtain({
     if (isOpen) {
       st.heroVisible = false;
       onHeroReady?.(false);
-      if (st.addImpulse) {
-        st.addImpulse(0.46, 0.35, -0.7, 0.1, 0.75 * st.intensity);
-        st.addImpulse(0.54, 0.35, 0.7, 0.1, 0.75 * st.intensity);
-      }
-    } else if (st.addImpulse) {
-      st.addImpulse(0.14, 0.35, 0.7, 0.1, 0.7 * st.intensity);
-      st.addImpulse(0.86, 0.35, -0.7, 0.1, 0.7 * st.intensity);
     }
     st.wakeLoop?.();
   }, [isOpen, onHeroReady]);
@@ -427,7 +360,7 @@ export default function VelvetCurtain({
           if (!st.addImpulse) return;
           const x = 0.18 + i * 0.21;
           const y = 0.3 + (i % 2) * 0.2;
-          st.addImpulse(x, y, 0.9, 0.2, 1.05 * st.intensity);
+          st.addImpulse(x, y, 0.9, 0.2, 0.9);
         }, i * 75)
       );
     }
@@ -452,7 +385,7 @@ export default function VelvetCurtain({
     canvas.style.display = 'block';
     container.appendChild(canvas);
 
-    const mouse = { x: 0.5, y: 0.5, active: 0.0, targetActive: 0.0 };
+    const mouse = { x: 0.5, y: 0.5, vx: 0.0, vy: 0.0, active: 0.0, targetActive: 0.0 };
     let lastPointer = null;
     let lastEmitAt = 0;
     let lastFrameTime = performance.now();
@@ -514,19 +447,21 @@ export default function VelvetCurtain({
       if (lastPointer) {
         const dx = nx - lastPointer.x;
         const dy = ny - lastPointer.y;
+        const dt = Math.max(0.008, (now - lastPointer.t) * 0.001);
         const dist = Math.hypot(dx, dy);
-        if (dist > 0.010 && now - lastEmitAt > 28) {
-          const dt = Math.max(0.008, (now - lastPointer.t) * 0.001);
-          const speed = Math.min(2.0, (dist / dt) * 0.42);
-          const vx = dx / Math.max(0.0001, dist);
-          const vy = dy / Math.max(0.0001, dist);
-          addImpulse(nx, ny, vx, vy, (0.45 + speed * 0.65) * st.intensity);
+
+        const instVx = Math.max(-1.6, Math.min(1.6, (dx / dt) * 0.36));
+        const instVy = Math.max(-1.6, Math.min(1.6, (dy / dt) * 0.36));
+        mouse.vx = mouse.vx * 0.55 + instVx * 0.45;
+        mouse.vy = mouse.vy * 0.55 + instVy * 0.45;
+
+        if (st.trail > 0.01 && dist > 0.014 && now - lastEmitAt > 36) {
+          const speed = Math.min(1.5, (dist / dt) * 0.32);
+          addImpulse(nx, ny, dx / dist, dy / dist, 0.35 + speed * 0.5);
           lastEmitAt = now;
-          lastPointer = { x: nx, y: ny, t: now };
         }
-      } else {
-        lastPointer = { x: nx, y: ny, t: now };
       }
+      lastPointer = { x: nx, y: ny, t: now };
     }
 
     function onPointerLeave() {
@@ -597,11 +532,14 @@ export default function VelvetCurtain({
             uRes: gl.getUniformLocation(program, 'uRes'),
             uTime: gl.getUniformLocation(program, 'uTime'),
             uMouse: gl.getUniformLocation(program, 'uMouse'),
+            uMouseVel: gl.getUniformLocation(program, 'uMouseVel'),
             uMouseActive: gl.getUniformLocation(program, 'uMouseActive'),
             uRowOpen: gl.getUniformLocation(program, 'uRowOpen[0]'),
-            uIntensity: gl.getUniformLocation(program, 'uIntensity'),
+            uFolds: gl.getUniformLocation(program, 'uFolds'),
+            uTextureDepth: gl.getUniformLocation(program, 'uTextureDepth'),
+            uFlutter: gl.getUniformLocation(program, 'uFlutter'),
+            uTrail: gl.getUniformLocation(program, 'uTrail'),
             uHasImpulses: gl.getUniformLocation(program, 'uHasImpulses'),
-            uVariant: gl.getUniformLocation(program, 'uVariant'),
             uImpulses: gl.getUniformLocation(program, 'uImpulses[0]'),
             uImpulseDirs: gl.getUniformLocation(program, 'uImpulseDirs[0]'),
             uVelvetTex: gl.getUniformLocation(program, 'uVelvetTex'),
@@ -659,7 +597,7 @@ export default function VelvetCurtain({
       const w = canvas.width;
       const h = canvas.height;
       ctx2d.clearRect(0, 0, w, h);
-      const folds = 12;
+      const foldCount = Math.max(6, Math.round(st.folds));
 
       const drawSide = (isRight) => {
         ctx2d.save();
@@ -688,16 +626,16 @@ export default function VelvetCurtain({
 
         const span = (0.5 - sampleRowOpenJS(0.5) * 0.448 + 0.04) * w;
         const startX = isRight ? w - span : 0;
-        for (let i = 0; i < folds; i++) {
-          const x = startX + (i / folds) * span;
-          const sway = Math.sin(nowSec * 0.6 + i * 0.8 + mouse.x * 2.0) * 2 * st.intensity;
+        for (let i = 0; i < foldCount; i++) {
+          const x = startX + (i / foldCount) * span;
+          const sway = Math.sin(nowSec * 0.6 + i * 0.8 + mouse.x * 2.0) * 2 * st.flutter;
           const shade = 0.5 + 0.5 * Math.sin(i * 1.5 + sway * 0.08);
-          const g = ctx2d.createLinearGradient(x, 0, x + span / folds + 6, 0);
+          const g = ctx2d.createLinearGradient(x, 0, x + span / foldCount + 6, 0);
           g.addColorStop(0, '#020512');
           g.addColorStop(0.5, shade > 0.55 ? '#1e4ad6' : '#0b2270');
           g.addColorStop(1, '#020512');
           ctx2d.fillStyle = g;
-          ctx2d.fillRect(x, 0, span / folds + 2, h);
+          ctx2d.fillRect(x, 0, span / foldCount + 2, h);
         }
         ctx2d.restore();
       };
@@ -714,9 +652,11 @@ export default function VelvetCurtain({
 
       const nowSec = (nowMs - st.startTime) * 0.001;
       const isAnimatingCurtain = st.animElapsed <= 1.45;
-      const hasActiveImpulses = nowSec - st.lastImpulseSec < 1.45;
-      const recentlyMovedMouse = nowMs - st.lastMouseMoveMs < 1100;
-      const isActive = isAnimatingCurtain || hasActiveImpulses || recentlyMovedMouse || mouse.active > 0.01;
+      const maxAge = 0.18 + st.trail * 1.02;
+      const hasActiveImpulses = st.trail > 0.01 && (nowSec - st.lastImpulseSec < maxAge + 0.05);
+      const hasVel = Math.abs(mouse.vx) > 0.004 || Math.abs(mouse.vy) > 0.004;
+      const recentlyMovedMouse = nowMs - st.lastMouseMoveMs < 900;
+      const isActive = isAnimatingCurtain || hasActiveImpulses || hasVel || recentlyMovedMouse || mouse.active > 0.01;
 
       const minFrameMs = isActive ? 15 : 41;
       if (nowMs - lastDrawMs < minFrameMs) {
@@ -755,6 +695,12 @@ export default function VelvetCurtain({
         mouse.active = 0;
       }
 
+      const velDecay = Math.exp(-dt * 12.0);
+      mouse.vx *= velDecay;
+      mouse.vy *= velDecay;
+      if (Math.abs(mouse.vx) < 0.002) mouse.vx = 0;
+      if (Math.abs(mouse.vy) < 0.002) mouse.vy = 0;
+
       if (program && gl && uniforms) {
         gl.disable(gl.SCISSOR_TEST);
         gl.clearColor(0, 0, 0, 0);
@@ -763,10 +709,13 @@ export default function VelvetCurtain({
         gl.uniform2f(uniforms.uRes, canvas.width, canvas.height);
         gl.uniform1f(uniforms.uTime, nowSec);
         gl.uniform2f(uniforms.uMouse, mouse.x, mouse.y);
+        gl.uniform2f(uniforms.uMouseVel, mouse.vx, mouse.vy);
         gl.uniform1f(uniforms.uMouseActive, mouse.active);
         gl.uniform1fv(uniforms.uRowOpen, st.rowOpen);
-        gl.uniform1f(uniforms.uIntensity, st.intensity);
-        gl.uniform1f(uniforms.uVariant, st.variantId);
+        gl.uniform1f(uniforms.uFolds, st.folds);
+        gl.uniform1f(uniforms.uTextureDepth, st.textureDepth);
+        gl.uniform1f(uniforms.uFlutter, st.flutter);
+        gl.uniform1f(uniforms.uTrail, st.trail);
         gl.uniform1f(uniforms.uHasImpulses, hasActiveImpulses ? 1.0 : 0.0);
         if (hasActiveImpulses) {
           gl.uniform4fv(uniforms.uImpulses, st.impulses);
@@ -796,23 +745,18 @@ export default function VelvetCurtain({
         st.animElapsed > 1.45 &&
         !hasActiveImpulses &&
         mouse.targetActive === 0 &&
-        mouse.active === 0;
+        mouse.active === 0 &&
+        mouse.vx === 0 &&
+        mouse.vy === 0;
 
       if (!canSleep) {
         rafId = requestAnimationFrame(animate);
       }
     }
 
-    const introTimer = setTimeout(() => {
-      if (!st.isOpen) {
-        addImpulse(0.5, 0.45, 0.65, 0.15, 0.85);
-      }
-    }, 180);
-
     wakeLoop();
 
     return () => {
-      clearTimeout(introTimer);
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('mouseleave', onPointerLeave);
