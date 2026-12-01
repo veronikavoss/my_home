@@ -57,13 +57,13 @@ const FS_SOURCE = `
     float baseOpen = rowOpenVal * 0.448;
     float microSway = sin(uTime * 0.65) * 0.0012 * uv.y * rowOpenVal;
 
-    float leftEdge = clamp(0.5 - baseOpen + microSway, 0.048, 0.5);
-    float rightEdge = clamp(0.5 + baseOpen - microSway, 0.5, 0.952);
+    float leftEdge = clamp(0.502 - baseOpen + microSway, 0.048, 0.504);
+    float rightEdge = clamp(0.498 + baseOpen - microSway, 0.496, 0.952);
 
     float edgeSoft = 0.003;
     float onLeft = 1.0 - smoothstep(leftEdge - edgeSoft, leftEdge + edgeSoft, uv.x);
     float onRight = smoothstep(rightEdge - edgeSoft, rightEdge + edgeSoft, uv.x);
-    float curtainMask = rowOpenVal < 0.004 ? 1.0 : clamp(onLeft + onRight, 0.0, 1.0);
+    float curtainMask = clamp(onLeft + onRight, 0.0, 1.0);
 
     // Soft cast shadow onto interior stage along parted edges
     float distToLeft = max(0.0, uv.x - leftEdge);
@@ -187,9 +187,11 @@ const FS_SOURCE = `
       col += sapphireSheen * spot * 0.14 * (0.4 + velvetTerm);
     }
 
-    float openVis = smoothstep(0.01, 0.14, rowOpenVal);
     float innerDist = mix(max(0.0, leftEdge - uv.x), max(0.0, uv.x - rightEdge), isRight);
-    col *= mix(1.0, mix(0.48, 1.0, smoothstep(0.0, 0.032, innerDist)), openVis);
+    col *= mix(0.48, 1.0, smoothstep(0.0, 0.032, innerDist));
+
+    float centerSeam = 1.0 - (1.0 - smoothstep(0.0, 0.024, abs(uv.x - 0.5))) * 0.42 * (1.0 - smoothstep(0.0, 0.08, rowOpenVal));
+    col *= centerSeam;
 
     col *= mix(0.55, 1.0, smoothstep(0.0, 0.07, uv.y));
 
