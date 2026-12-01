@@ -1,7 +1,26 @@
 import { useState, useCallback, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Wind, PanelLeftClose, Sparkles, Code2, Film, Disc3 } from 'lucide-react';
+import {
+  Wind,
+  PanelLeftClose,
+  Sparkles,
+  Code2,
+  Film,
+  Disc3,
+  SlidersHorizontal,
+  Copy,
+  Check,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import VelvetCurtain from './VelvetCurtain';
+
+const DEFAULT_VELVET_PARAMS = {
+  folds: 12,
+  textureDepth: 0.62,
+  flutter: 0.38,
+  trail: 0.18,
+};
 
 export default function StageShell({ children }) {
   const location = useLocation();
@@ -14,6 +33,42 @@ export default function StageShell({ children }) {
   const [heroVisible, setHeroVisible] = useState(isHome);
   const [curtainProgress, setCurtainProgress] = useState(isCurtainOpen ? 1 : 0);
   const [lastSection, setLastSection] = useState('/apps');
+
+  const [velvetParams, setVelvetParams] = useState(DEFAULT_VELVET_PARAMS);
+  const [showTuner, setShowTuner] = useState(
+    () => new URLSearchParams(location.search).get('tune') === '1'
+  );
+  const [tunerMinimized, setTunerMinimized] = useState(false);
+  const [copiedParams, setCopiedParams] = useState(false);
+
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('tune') === '1') {
+      setShowTuner(true);
+    }
+  }, [location.search]);
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'T' || e.key === 't')) {
+        setShowTuner((v) => !v);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleCopyParams = async () => {
+    const text = `${velvetParams.folds} ${velvetParams.textureDepth.toFixed(2)} ${velvetParams.flutter.toFixed(2)} ${velvetParams.trail.toFixed(2)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedParams(true);
+      setTimeout(() => setCopiedParams(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   useEffect(() => {
     if (!isHome) {
@@ -169,6 +224,10 @@ export default function StageShell({ children }) {
       <VelvetCurtain
         isOpen={isCurtainOpen}
         breezeSignal={breezeSignal}
+        folds={velvetParams.folds}
+        textureDepth={velvetParams.textureDepth}
+        flutter={velvetParams.flutter}
+        trail={velvetParams.trail}
         onProgress={handleProgress}
         onHeroReady={handleHeroReady}
       />
@@ -456,6 +515,212 @@ export default function StageShell({ children }) {
           </span>
         </div>
       </div>
+
+      {/* Hidden Full-Screen Live Velvet Tuner (?tune=1 or Shift+T) */}
+      {showTuner && (
+        <div
+          className="noir-card"
+          style={{
+            position: 'fixed',
+            left: '48px',
+            bottom: '18px',
+            zIndex: 55,
+            width: '300px',
+            maxWidth: 'calc(100vw - 64px)',
+            borderRadius: '14px',
+            padding: '14px 16px',
+            backdropFilter: 'blur(12px)',
+            borderColor: 'rgba(132, 180, 255, 0.4)',
+            pointerEvents: 'auto',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingBottom: tunerMinimized ? 0 : '10px',
+              borderBottom: tunerMinimized ? 'none' : '1px solid rgba(124, 168, 255, 0.16)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+              <SlidersHorizontal size={13} color="#9bc2ff" />
+              <span
+                className="font-serif-display"
+                style={{ fontSize: '13px', fontWeight: 600, letterSpacing: '0.14em', color: '#eef4ff' }}
+              >
+                Velvet Tuner
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={() => setTunerMinimized((v) => !v)}
+                style={{
+                  padding: '2px 8px',
+                  borderRadius: '6px',
+                  border: '1px solid rgba(124, 168, 255, 0.25)',
+                  background: 'rgba(7, 14, 38, 0.72)',
+                  color: '#dce9ff',
+                  fontSize: '11px',
+                  cursor: 'pointer',
+                }}
+              >
+                {tunerMinimized ? '열기' : '접기'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTuner(false)}
+                aria-label="튜너 닫기"
+                style={{
+                  width: '22px',
+                  height: '22px',
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: 'rgba(124, 168, 255, 0.14)',
+                  color: '#dce9ff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={12} />
+              </button>
+            </div>
+          </div>
+
+          {!tunerMinimized && (
+            <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '9px', fontSize: '12px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ width: '56px', color: 'var(--text-muted)', flexShrink: 0 }}>주름 수</span>
+                <input
+                  type="range"
+                  min="6"
+                  max="24"
+                  step="1"
+                  value={velvetParams.folds}
+                  onChange={(e) =>
+                    setVelvetParams((p) => ({ ...p, folds: parseInt(e.target.value, 10) }))
+                  }
+                  style={{ flex: 1, minWidth: 0, accentColor: '#6e9bff', cursor: 'pointer' }}
+                />
+                <span className="font-mono-code" style={{ width: '34px', textAlign: 'right', color: '#eef4ff' }}>
+                  {velvetParams.folds}
+                </span>
+              </label>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ width: '56px', color: 'var(--text-muted)', flexShrink: 0 }}>질감 깊이</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.02"
+                  value={velvetParams.textureDepth}
+                  onChange={(e) =>
+                    setVelvetParams((p) => ({ ...p, textureDepth: parseFloat(e.target.value) }))
+                  }
+                  style={{ flex: 1, minWidth: 0, accentColor: '#6e9bff', cursor: 'pointer' }}
+                />
+                <span className="font-mono-code" style={{ width: '34px', textAlign: 'right', color: '#eef4ff' }}>
+                  {velvetParams.textureDepth.toFixed(2)}
+                </span>
+              </label>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ width: '56px', color: 'var(--text-muted)', flexShrink: 0 }}>찰랑임</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.02"
+                  value={velvetParams.flutter}
+                  onChange={(e) =>
+                    setVelvetParams((p) => ({ ...p, flutter: parseFloat(e.target.value) }))
+                  }
+                  style={{ flex: 1, minWidth: 0, accentColor: '#6e9bff', cursor: 'pointer' }}
+                />
+                <span className="font-mono-code" style={{ width: '34px', textAlign: 'right', color: '#eef4ff' }}>
+                  {velvetParams.flutter.toFixed(2)}
+                </span>
+              </label>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ width: '56px', color: 'var(--text-muted)', flexShrink: 0 }}>잔상 길이</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.02"
+                  value={velvetParams.trail}
+                  onChange={(e) =>
+                    setVelvetParams((p) => ({ ...p, trail: parseFloat(e.target.value) }))
+                  }
+                  style={{ flex: 1, minWidth: 0, accentColor: '#6e9bff', cursor: 'pointer' }}
+                />
+                <span className="font-mono-code" style={{ width: '34px', textAlign: 'right', color: '#eef4ff' }}>
+                  {velvetParams.trail.toFixed(2)}
+                </span>
+              </label>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  paddingTop: '10px',
+                  marginTop: '2px',
+                  borderTop: '1px solid rgba(124, 168, 255, 0.14)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setVelvetParams(DEFAULT_VELVET_PARAMS)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '5px 10px',
+                    borderRadius: '7px',
+                    border: '1px solid rgba(124, 168, 255, 0.24)',
+                    background: 'rgba(6, 12, 34, 0.72)',
+                    color: '#cfe0ff',
+                    fontSize: '11.5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <RotateCcw size={11} />
+                  <span>기본값</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyParams}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '6px 12px',
+                    borderRadius: '7px',
+                    border: '1px solid rgba(145, 190, 255, 0.55)',
+                    background: 'rgba(30, 74, 214, 0.45)',
+                    color: '#ffffff',
+                    fontSize: '11.5px',
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copiedParams ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copiedParams ? '복사됨!' : '설정값 복사'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
