@@ -241,6 +241,7 @@ export default function PlaylistPage() {
     isPlaying,
     mediaMode,
     setMediaMode,
+    registerStageSlot,
     storageMode,
     youtubeApiConfigured,
     isAdminUnlocked,
@@ -749,7 +750,7 @@ export default function PlaylistPage() {
       >
         {/* Left: 16:9 Stage Video Player Viewer */}
         <section
-          className="noir-card"
+          className="noir-card no-hover-lift"
           style={{
             borderRadius: '16px',
             overflow: 'hidden',
@@ -757,8 +758,9 @@ export default function PlaylistPage() {
             top: '90px',
           }}
         >
-          {/* 16:9 Cinema / Song Stage Screen */}
+          {/* 16:9 Cinema / Song Stage Screen (persistent iframe overlays here from MiniPlayer) */}
           <div
+            ref={registerStageSlot}
             style={{
               position: 'relative',
               width: '100%',
@@ -768,38 +770,6 @@ export default function PlaylistPage() {
               overflow: 'hidden',
             }}
           >
-            {/* Keep iframe mounted cleanly across Song/Video view switches when playback is active */}
-            {currentTrack && isPlaying && isCurrentYouTube && activeEmbedUrl && (
-              <iframe
-                key={`${currentTrack.id}::${activeEmbedUrl}`}
-                src={activeEmbedUrl}
-                title={currentTrack.title}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                style={
-                  mediaMode === 'video'
-                    ? {
-                        position: 'absolute',
-                        inset: 0,
-                        width: '100%',
-                        height: '100%',
-                        border: 0,
-                        display: 'block',
-                      }
-                    : {
-                        position: 'absolute',
-                        left: 0,
-                        top: 0,
-                        width: '1px',
-                        height: '1px',
-                        opacity: 0.01,
-                        pointerEvents: 'none',
-                        border: 0,
-                      }
-                }
-              />
-            )}
-
             {/* Song Mode: YouTube Music-style Square Album Cover Stage */}
             {mediaMode === 'song' && currentTrack && (
               <div

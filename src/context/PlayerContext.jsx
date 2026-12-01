@@ -73,6 +73,11 @@ export function PlayerProvider({ children }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isVideoExpanded, setIsVideoExpanded] = useState(false);
   const [mediaMode, setMediaMode] = useState(loadSavedMediaMode); // 'video' | 'song'
+  const [stageSlotEl, setStageSlotEl] = useState(null);
+
+  const registerStageSlot = useCallback((el) => {
+    setStageSlotEl(el);
+  }, []);
 
   const [storageMode, setStorageMode] = useState('loading'); // 'loading' | 'd1' | 'local'
   const [youtubeApiConfigured, setYoutubeApiConfigured] = useState(false);
@@ -832,6 +837,8 @@ export function PlayerProvider({ children }) {
         isVideoExpanded,
         mediaMode,
         setMediaMode,
+        stageSlotEl,
+        registerStageSlot,
         storageMode,
         youtubeApiConfigured,
         isAdminUnlocked,

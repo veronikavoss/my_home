@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Play, Square, SkipBack, SkipForward, Tv, ExternalLink, Disc3 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
@@ -11,6 +12,7 @@ export default function MiniPlayer() {
     isPlaying,
     isVideoExpanded,
     mediaMode,
+    stageSlotEl,
     setIsVideoExpanded,
     togglePlay,
     stopPlayback,
@@ -18,52 +20,144 @@ export default function MiniPlayer() {
     playPrev,
   } = usePlayer();
 
-  if (!currentTrack || tracks.length === 0) return null;
+  const [slotRect, setSlotRect] = useState(null);
 
   const isOnPlaylistPage = location.pathname === '/playlist';
-  const isYouTube = currentTrack.type === 'youtube' || currentTrack.type === 'youtube-playlist';
+  const isYouTube =
+    currentTrack && (currentTrack.type === 'youtube' || currentTrack.type === 'youtube-playlist');
   const activeEmbedUrl = getActiveEmbedUrl(currentTrack, mediaMode);
   const activeExternalUrl = getActiveExternalUrl(currentTrack, mediaMode);
 
+  const shouldDockToStage = Boolean(
+    isOnPlaylistPage && mediaMode === 'video' && isPlaying && isYouTube && activeEmbedUrl && stageSlotEl
+  );
+
+  useEffect(() => {
+    if (!shouldDockToStage || !stageSlotEl) {
+      setSlotRect(null);
+      return;
+    }
+
+    const measure = () => {
+      const r = stageSlotEl.getBoundingClientRect();
+      setSlotRect((prev) => {
+        if (
+          prev &&
+          Math.abs(prev.top - r.top) < 0.5 &&
+          Math.abs(prev.left - r.left) < 0.5 &&
+          Math.abs(prev.width - r.width) < 0.5 &&
+          Math.abs(prev.height - r.height) < 0.5 &&
+          Math.abs(prev.bottom - r.bottom) < 0.5
+        ) {
+          return prev;
+        }
+        return {
+          top: r.top,
+          left: r.left,
+          width: r.width,
+          height: r.height,
+          bottom: r.bottom,
+        };
+      });
+    };
+
+    measure();
+    window.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      ro.observe(stageSlotEl);
+    }
+
+    // Track .stage-interior's ~900ms curtain scale transition when entering /playlist
+    let rafId = 0;
+    const startMs = performance.now();
+    const tick = (now) => {
+      measure();
+      if (now - startMs < 1050) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+      if (ro) ro.disconnect();
+    };
+  }, [shouldDockToStage, stageSlotEl]);
+
+  if (!currentTrack || tracks.length === 0) return null;
+
+  const isDockedVisible = Boolean(
+    shouldDockToStage &&
+      slotRect &&
+      slotRect.width > 10 &&
+      slotRect.bottom > 78 &&
+      slotRect.top < (typeof window !== 'undefined' ? window.innerHeight : 9999)
+  );
+  const isFloatingExpanded = !isOnPlaylistPage && isVideoExpanded;
+
+  let playerWrapperStyle;
+  if (isDockedVisible) {
+    playerWrapperStyle = {
+      position: 'fixed',
+      top: `${slotRect.top}px`,
+      left: `${slotRect.left}px`,
+      width: `${slotRect.width}px`,
+      height: `${slotRect.height}px`,
+      zIndex: 25,
+      overflow: 'hidden',
+      borderRadius: '16px 16px 0 0',
+      background: '#020512',
+      clipPath: slotRect.top < 78 ? `inset(${Math.ceil(78 - slotRect.top)}px 0 0 0)` : 'none',
+    };
+  } else if (isFloatingExpanded) {
+    playerWrapperStyle = {
+      position: 'fixed',
+      right: 'clamp(14px, 3vw, 28px)',
+      bottom: '74px',
+      width: '300px',
+      height: '169px',
+      zIndex: 51,
+      overflow: 'hidden',
+      borderRadius: '12px',
+      border: '1px solid rgba(130, 178, 255, 0.35)',
+      boxShadow: '0 18px 42px rgba(0, 0, 0, 0.78)',
+      background: '#020512',
+    };
+  } else {
+    playerWrapperStyle = {
+      position: 'fixed',
+      right: '16px',
+      bottom: '16px',
+      width: '1px',
+      height: '1px',
+      zIndex: 1,
+      overflow: 'hidden',
+      opacity: 0.01,
+      pointerEvents: 'none',
+      background: '#020512',
+    };
+  }
+
   return (
-    <div
-      style={{
-        position: 'fixed',
-        right: 'clamp(14px, 3vw, 28px)',
-        bottom: '16px',
-        zIndex: 50,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'flex-end',
-        gap: '10px',
-        maxWidth: 'calc(100vw - 28px)',
-      }}
-    >
-      {/* Keep iframe mounted while playing outside PlaylistPage so audio continues across pages & curtain transitions */}
-      {!isOnPlaylistPage && isPlaying && isYouTube && activeEmbedUrl && (
-        <div
-          style={{
-            width: isVideoExpanded ? '300px' : '1px',
-            height: isVideoExpanded ? '169px' : '1px',
-            overflow: 'hidden',
-            borderRadius: isVideoExpanded ? '12px' : '0px',
-            border: isVideoExpanded ? '1px solid rgba(130, 178, 255, 0.35)' : 'none',
-            boxShadow: isVideoExpanded ? '0 18px 42px rgba(0, 0, 0, 0.78)' : 'none',
-            opacity: isVideoExpanded ? 1 : 0.01,
-            pointerEvents: isVideoExpanded ? 'auto' : 'none',
-            background: '#020512',
-            transition: 'width 0.25s ease, height 0.25s ease, opacity 0.25s ease',
-          }}
-        >
+    <>
+      {/* Single persistent YouTube iframe across all routes so playback never restarts */}
+      {isPlaying && isYouTube && activeEmbedUrl && (
+        <div style={playerWrapperStyle}>
           <iframe
             key={`${currentTrack.id}::${activeEmbedUrl}`}
-            width="300"
-            height="169"
+            width="100%"
+            height="100%"
             src={activeEmbedUrl}
             title={currentTrack.title}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
-            style={{ border: 0, display: 'block' }}
+            style={{ border: 0, display: 'block', width: '100%', height: '100%' }}
           />
         </div>
       )}
@@ -71,6 +165,10 @@ export default function MiniPlayer() {
       {/* Floating Midnight Glass Bar */}
       <div
         style={{
+          position: 'fixed',
+          right: 'clamp(14px, 3vw, 28px)',
+          bottom: '16px',
+          zIndex: 50,
           display: 'flex',
           alignItems: 'center',
           gap: '12px',
@@ -80,7 +178,7 @@ export default function MiniPlayer() {
           background: 'rgba(5, 11, 32, 0.88)',
           backdropFilter: 'blur(12px)',
           boxShadow: '0 12px 34px rgba(0, 0, 0, 0.72), 0 0 24px rgba(30, 74, 214, 0.24)',
-          maxWidth: '100%',
+          maxWidth: 'calc(100vw - 28px)',
         }}
       >
         {/* Thumbnail / Disc */}
@@ -261,6 +359,6 @@ export default function MiniPlayer() {
           )}
         </div>
       </div>
-    </div>
+    </>
   );
 }
