@@ -221,7 +221,16 @@ export default function StageShell({ children }) {
             gap: '12px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Link
+            to="/"
+            onClick={triggerBreeze}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              pointerEvents: heroVisible ? 'auto' : 'none',
+            }}
+          >
             <span
               style={{
                 width: '6px',
@@ -234,15 +243,15 @@ export default function StageShell({ children }) {
             <span
               className="font-serif-display velvet-glow"
               style={{
-                fontSize: '12px',
+                fontSize: '13px',
                 letterSpacing: '0.28em',
                 textTransform: 'uppercase',
-                color: 'rgba(232, 240, 255, 0.88)',
+                color: 'rgba(232, 240, 255, 0.9)',
               }}
             >
-              Works · Cinema · Sound
+              HOME
             </span>
-          </div>
+          </Link>
 
           <nav
             style={{
@@ -365,13 +374,13 @@ export default function StageShell({ children }) {
             className="font-serif-display velvet-glow"
             style={{
               margin: '12px 0 28px',
-              fontSize: 'clamp(13px, 1.5vw, 16px)',
-              fontStyle: 'italic',
-              letterSpacing: '0.12em',
-              color: 'rgba(218, 232, 255, 0.82)',
+              fontSize: 'clamp(13px, 1.45vw, 16px)',
+              fontStyle: 'normal',
+              letterSpacing: '0.16em',
+              color: 'rgba(218, 232, 255, 0.84)',
             }}
           >
-            A Personal Archive of Code, Film &amp; Midnight Music
+            허무한 인생에 남기는 작은 흔적들...
           </p>
 
           <div
