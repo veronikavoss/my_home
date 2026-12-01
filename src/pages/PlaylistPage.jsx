@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Play,
   Square,
@@ -42,6 +43,21 @@ const inputStyle = {
   background: 'rgba(3, 7, 22, 0.85)',
   color: '#eef4ff',
   fontSize: '12.5px',
+};
+
+const modalOverlayStyle = {
+  position: 'fixed',
+  inset: 0,
+  width: '100vw',
+  height: '100dvh',
+  zIndex: 120,
+  background: 'rgba(2, 5, 16, 0.78)',
+  backdropFilter: 'blur(8px)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '20px',
+  overflowY: 'auto',
 };
 
 function MediaSourceInputs({
@@ -340,8 +356,13 @@ export default function PlaylistPage() {
       }
     }
     if (showAuthModal || showAddModal || editingTrack) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
       window.addEventListener('keydown', onKeyDown);
-      return () => window.removeEventListener('keydown', onKeyDown);
+      return () => {
+        document.body.style.overflow = prevOverflow;
+        window.removeEventListener('keydown', onKeyDown);
+      };
     }
   }, [showAuthModal, showAddModal, editingTrack]);
 
@@ -1919,32 +1940,23 @@ export default function PlaylistPage() {
       </div>
 
       {/* Admin Unlock Modal */}
-      {showAuthModal && (
-        <div
-          onClick={() => setShowAuthModal(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 60,
-            background: 'rgba(2, 5, 16, 0.76)',
-            backdropFilter: 'blur(8px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="noir-card"
-            style={{
-              width: '100%',
-              maxWidth: '380px',
-              borderRadius: '16px',
-              padding: '22px',
-              borderColor: 'rgba(132, 180, 255, 0.42)',
-            }}
-          >
+      {showAuthModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div onClick={() => setShowAuthModal(false)} style={modalOverlayStyle}>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="noir-card"
+              style={{
+                width: '100%',
+                maxWidth: '380px',
+                maxHeight: 'min(88vh, 88dvh)',
+                overflowY: 'auto',
+                borderRadius: '16px',
+                padding: '22px',
+                borderColor: 'rgba(132, 180, 255, 0.42)',
+              }}
+            >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Lock size={16} color="#9bc2ff" />
@@ -2037,40 +2049,30 @@ export default function PlaylistPage() {
                 <span>{verifyingAuth ? '확인 중...' : '잠금 해제'}</span>
               </button>
             </form>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Add Track & YouTube Playlist Import Modal */}
-      {showAddModal && canEdit && (
-        <div
-          onClick={() => setShowAddModal(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 60,
-            background: 'rgba(2, 5, 16, 0.76)',
-            backdropFilter: 'blur(8px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-            overflowY: 'auto',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="noir-card"
-            style={{
-              width: '100%',
-              maxWidth: '470px',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              borderRadius: '16px',
-              padding: '22px',
-              borderColor: 'rgba(132, 180, 255, 0.42)',
-            }}
-          >
+      {showAddModal &&
+        canEdit &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div onClick={() => setShowAddModal(false)} style={modalOverlayStyle}>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="noir-card"
+              style={{
+                width: '100%',
+                maxWidth: '470px',
+                maxHeight: 'min(88vh, 88dvh)',
+                overflowY: 'auto',
+                borderRadius: '16px',
+                padding: '22px',
+                borderColor: 'rgba(132, 180, 255, 0.42)',
+              }}
+            >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
               <h3
                 className="font-serif-display"
@@ -2604,40 +2606,30 @@ export default function PlaylistPage() {
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Edit Track & Audio/Video Dual-Source Modal */}
-      {editingTrack && canEdit && (
-        <div
-          onClick={() => setEditingTrack(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 60,
-            background: 'rgba(2, 5, 16, 0.78)',
-            backdropFilter: 'blur(8px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-            overflowY: 'auto',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="noir-card"
-            style={{
-              width: '100%',
-              maxWidth: '470px',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              borderRadius: '16px',
-              padding: '22px',
-              borderColor: 'rgba(132, 180, 255, 0.42)',
-            }}
-          >
+      {editingTrack &&
+        canEdit &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div onClick={() => setEditingTrack(null)} style={modalOverlayStyle}>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="noir-card"
+              style={{
+                width: '100%',
+                maxWidth: '470px',
+                maxHeight: 'min(88vh, 88dvh)',
+                overflowY: 'auto',
+                borderRadius: '16px',
+                padding: '22px',
+                borderColor: 'rgba(132, 180, 255, 0.42)',
+              }}
+            >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
               <h3
                 className="font-serif-display"
@@ -2795,9 +2787,10 @@ export default function PlaylistPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
