@@ -17,7 +17,7 @@ import VelvetCurtain from './VelvetCurtain';
 
 const DEFAULT_VELVET_PARAMS = {
   folds: 12,
-  textureDepth: 0.62,
+  textureDepth: 0.48,
   flutter: 0.38,
   trail: 0.18,
 };

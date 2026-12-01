@@ -57,13 +57,13 @@ const FS_SOURCE = `
     float baseOpen = rowOpenVal * 0.448;
     float microSway = sin(uTime * 0.65) * 0.0012 * uv.y * rowOpenVal;
 
-    float leftEdge = clamp(0.502 - baseOpen + microSway, 0.048, 0.504);
-    float rightEdge = clamp(0.498 + baseOpen - microSway, 0.496, 0.952);
+    float leftEdge = clamp(0.5 - baseOpen + microSway, 0.048, 0.5);
+    float rightEdge = clamp(0.5 + baseOpen - microSway, 0.5, 0.952);
 
     float edgeSoft = 0.003;
     float onLeft = 1.0 - smoothstep(leftEdge - edgeSoft, leftEdge + edgeSoft, uv.x);
     float onRight = smoothstep(rightEdge - edgeSoft, rightEdge + edgeSoft, uv.x);
-    float curtainMask = clamp(onLeft + onRight, 0.0, 1.0);
+    float curtainMask = rowOpenVal < 0.004 ? 1.0 : clamp(onLeft + onRight, 0.0, 1.0);
 
     // Soft cast shadow onto interior stage along parted edges
     float distToLeft = max(0.0, uv.x - leftEdge);
@@ -187,11 +187,9 @@ const FS_SOURCE = `
       col += sapphireSheen * spot * 0.14 * (0.4 + velvetTerm);
     }
 
+    float openVis = smoothstep(0.01, 0.14, rowOpenVal);
     float innerDist = mix(max(0.0, leftEdge - uv.x), max(0.0, uv.x - rightEdge), isRight);
-    col *= mix(0.48, 1.0, smoothstep(0.0, 0.032, innerDist));
-
-    float centerSeam = 1.0 - (1.0 - smoothstep(0.0, 0.024, abs(uv.x - 0.5))) * 0.42 * (1.0 - smoothstep(0.0, 0.08, rowOpenVal));
-    col *= centerSeam;
+    col *= mix(1.0, mix(0.48, 1.0, smoothstep(0.0, 0.032, innerDist)), openVis);
 
     col *= mix(0.55, 1.0, smoothstep(0.0, 0.07, uv.y));
 
@@ -210,36 +208,38 @@ function easeInOutCubic(t) {
   return t < 0.5 ? 4.0 * t * t * t : 1.0 - Math.pow(-2.0 * t + 2.0, 3) * 0.5;
 }
 
-function periodicHash(ix, iy, period) {
-  const px = ((ix % period) + period) % period;
-  const py = ((iy % period) + period) % period;
+function periodicHash(ix, iy, periodX, periodY) {
+  const px = ((ix % periodX) + periodX) % periodX;
+  const py = ((iy % periodY) + periodY) % periodY;
   const s = Math.sin(px * 127.1 + py * 311.7) * 43758.5453123;
   return s - Math.floor(s);
 }
 
-function periodicNoise(u, v, period) {
-  const x = u * period;
-  const y = v * period;
+function periodicNoise(u, v, periodX, periodY) {
+  const x = u * periodX;
+  const y = v * periodY;
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const fx = x - ix;
   const fy = y - iy;
   const ux = fx * fx * (3.0 - 2.0 * fx);
   const uy = fy * fy * (3.0 - 2.0 * fy);
-  const a = periodicHash(ix, iy, period);
-  const b = periodicHash(ix + 1, iy, period);
-  const c = periodicHash(ix, iy + 1, period);
-  const d = periodicHash(ix + 1, iy + 1, period);
+  const a = periodicHash(ix, iy, periodX, periodY);
+  const b = periodicHash(ix + 1, iy, periodX, periodY);
+  const c = periodicHash(ix, iy + 1, periodX, periodY);
+  const d = periodicHash(ix + 1, iy + 1, periodX, periodY);
   return (a + (b - a) * ux) * (1.0 - uy) + (c + (d - c) * ux) * uy;
 }
 
-function periodicFbm(u, v, basePeriod, octaves = 3) {
+function periodicFbm(u, v, basePeriodX, basePeriodY, octaves = 3) {
   let val = 0.0;
   let amp = 0.54;
-  let p = basePeriod;
+  let px = basePeriodX;
+  let py = basePeriodY;
   for (let i = 0; i < octaves; i++) {
-    val += amp * periodicNoise(u, v, p);
-    p *= 2;
+    val += amp * periodicNoise(u, v, px, py);
+    px *= 2;
+    py *= 2;
     amp *= 0.46;
   }
   return val;
@@ -255,9 +255,9 @@ function createVelvetTexture(gl) {
     for (let x = 0; x < n; x++) {
       const u = x / n;
       const idx = y * n + x;
-      const f = periodicFbm(u, v, 3, 3);
-      const warp = periodicFbm(u * 1.5, v * 0.8, 5, 2);
-      const brushed = periodicFbm(u * 2.2 + warp * 0.16, v * 0.9 + warp * 0.08, 12, 3);
+      const f = periodicFbm(u, v, 3, 3, 3);
+      const warp = periodicFbm(u, v, 7, 4, 2);
+      const brushed = periodicFbm(u + warp * 0.14, v + warp * 0.08, 24, 11, 3);
       fold[idx] = f;
       nap[idx] = brushed;
     }
@@ -296,7 +296,7 @@ export default function VelvetCurtain({
   isOpen,
   breezeSignal = 0,
   folds = 12,
-  textureDepth = 0.62,
+  textureDepth = 0.48,
   flutter = 0.38,
   trail = 0.18,
   onProgress,
